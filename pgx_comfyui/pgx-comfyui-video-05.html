@@ -1,0 +1,984 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>5편 · 모델 관리 — PGX × ComfyUI 고화질 동영상 생성 실습 가이드</title>
+<style>
+:root{
+  --bg:#0e1020; --bg2:#141733; --panel:#1a1e3f; --panel2:#222756; --line:#2e3470;
+  --text:#e8eaff; --muted:#9aa0cf; --faint:#6a709f;
+  --violet:#9d8bff; --cyan:#4fd6ee; --amber:#ffbf5c; --mint:#5fe4ad; --rose:#ff7aa2;
+  --violet-dim:rgba(157,139,255,.14); --cyan-dim:rgba(79,214,238,.14); --amber-dim:rgba(255,191,92,.14); --mint-dim:rgba(95,228,173,.14); --rose-dim:rgba(255,122,162,.14);
+  --code-bg:#0a0c1a; --shadow:0 10px 30px rgba(0,0,0,.35);
+  color-scheme:dark;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+:root[data-theme="light"]{
+  --bg:#f5f6fc; --bg2:#ffffff; --panel:#ffffff; --panel2:#eef0fb; --line:#d6daf3;
+  --text:#1b1e3a; --muted:#4f557f; --faint:#8b90b8;
+  --violet:#5b47d6; --cyan:#0a8fa8; --amber:#b86f00; --mint:#108a5c; --rose:#c8336a;
+  --violet-dim:rgba(91,71,214,.10); --cyan-dim:rgba(10,143,168,.10); --amber-dim:rgba(184,111,0,.10); --mint-dim:rgba(16,138,92,.10); --rose-dim:rgba(200,51,106,.10);
+  --code-bg:#1b1e3a; --shadow:0 10px 30px rgba(40,50,120,.10);
+  color-scheme:light;
+}
+*{box-sizing:inherit}
+html{scroll-behavior:smooth; scroll-padding-top:calc(72px + env(safe-area-inset-top,0px))}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto} *{transition:none!important; animation:none!important}}
+body{margin:0; background:var(--bg); color:var(--text); font-family:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,-apple-system,sans-serif; font-size:16.5px; line-height:1.72; word-break:keep-all; overflow-wrap:anywhere}
+a{color:var(--cyan)}
+code,pre,kbd{font-family:ui-monospace,"SF Mono",Menlo,Consolas,"D2Coding",monospace; font-size:.92em}
+code{background:var(--panel2); padding:.12em .4em; border-radius:5px}
+pre{background:var(--code-bg); color:#dfe3ff; padding:16px 18px; border-radius:12px; overflow-x:auto; line-height:1.55; border:1px solid var(--line)}
+pre code{background:none; padding:0}
+h1,h2,h3,h4{line-height:1.3; letter-spacing:-.01em; margin:0}
+h2{font-size:1.75rem; margin:0 0 10px}
+h3{font-size:1.22rem; margin:34px 0 10px}
+h4{font-size:1.05rem; margin:22px 0 8px; color:var(--muted)}
+p{margin:0 0 14px}
+ul,ol{margin:0 0 14px; padding-left:22px}
+li{margin:4px 0}
+strong{color:var(--text)}
+hr{border:0; border-top:1px solid var(--line); margin:38px 0}
+
+/* top bar */
+.topbar{position:sticky; top:env(safe-area-inset-top,0px); z-index:50; background:color-mix(in srgb,var(--bg) 86%,transparent); backdrop-filter:blur(12px); border-bottom:1px solid var(--line)}
+body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); z-index:60; background:var(--bg)}
+.topbar-in{max-width:1180px; margin:0 auto; padding:10px 20px; display:flex; align-items:center; gap:14px}
+.series{font-size:.86rem; color:var(--muted); white-space:nowrap}
+.series b{color:var(--violet); font-weight:600}
+.topnav{display:flex; gap:4px; overflow-x:auto; flex:1; scrollbar-width:none}
+.topnav::-webkit-scrollbar{display:none}
+.topnav a{font-size:.84rem; color:var(--muted); text-decoration:none; padding:6px 10px; border-radius:8px; white-space:nowrap}
+.topnav a:hover,.topnav a.on{background:var(--panel2); color:var(--text)}
+.theme-btn{border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:999px; padding:6px 12px; cursor:pointer; font-size:.84rem; display:flex; gap:6px; align-items:center}
+.progress{height:3px; background:linear-gradient(90deg,var(--violet),var(--cyan),var(--mint)); width:0; transition:width .15s}
+
+/* layout */
+.wrap{max-width:1180px; margin:0 auto; padding:0 20px}
+.prose{max-width:820px}
+section{padding:60px 0 20px}
+.sec-head{display:flex; align-items:baseline; gap:14px; margin-bottom:22px; flex-wrap:wrap}
+.sec-num{font-size:.9rem; color:var(--faint); font-variant-numeric:tabular-nums}
+.lead{font-size:1.12rem; color:var(--muted)}
+
+/* hero */
+.hero{padding:54px 0 30px; display:grid; grid-template-columns:1.05fr .95fr; gap:40px; align-items:center}
+.hero h1{font-size:clamp(1.9rem,3.4vw,2.9rem); font-weight:800; letter-spacing:-.02em}
+.hero .sub{color:var(--muted); font-size:1.1rem; margin-top:14px}
+.meta{display:flex; gap:10px; flex-wrap:wrap; margin-top:20px}
+.pill{font-size:.82rem; padding:5px 11px; border-radius:999px; border:1px solid var(--line); color:var(--muted); background:var(--panel)}
+.pill.v{border-color:var(--violet); color:var(--violet); background:var(--violet-dim)}
+.pill.c{border-color:var(--cyan); color:var(--cyan); background:var(--cyan-dim)}
+.pill.m{border-color:var(--mint); color:var(--mint); background:var(--mint-dim)}
+.pill.a{border-color:var(--amber); color:var(--amber); background:var(--amber-dim)}
+.denoise{background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px; box-shadow:var(--shadow)}
+.denoise canvas{width:100%; aspect-ratio:16/9; border-radius:12px; display:block; background:#000}
+.denoise .ctl{display:flex; gap:12px; align-items:center; margin-top:12px; font-size:.9rem; color:var(--muted)}
+.denoise input[type=range]{flex:1; accent-color:var(--cyan)}
+.denoise .tc{font-family:ui-monospace,Menlo,monospace; color:var(--cyan); min-width:150px; text-align:right}
+
+/* cards & boxes */
+.grid{display:grid; gap:16px}
+.g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px}
+.card h4{margin:0 0 8px; color:var(--text); font-size:1.02rem}
+.card p{margin:0; color:var(--muted); font-size:.95rem}
+.card.v{border-top:3px solid var(--violet)} .card.c{border-top:3px solid var(--cyan)} .card.a{border-top:3px solid var(--amber)} .card.m{border-top:3px solid var(--mint)} .card.r{border-top:3px solid var(--rose)}
+.callout{border-left:4px solid var(--cyan); background:var(--cyan-dim); padding:14px 18px; border-radius:0 12px 12px 0; margin:18px 0}
+.callout.warn{border-color:var(--amber); background:var(--amber-dim)}
+.callout.tip{border-color:var(--mint); background:var(--mint-dim)}
+.callout.key{border-color:var(--violet); background:var(--violet-dim)}
+.callout b:first-child{display:block; margin-bottom:4px}
+.callout p:last-child{margin:0}
+.term{border-bottom:1px dashed var(--violet); cursor:help; color:var(--text)}
+
+/* tables */
+.tbl{width:100%; border-collapse:collapse; font-size:.93rem; margin:14px 0 22px}
+.tbl th,.tbl td{padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top}
+.tbl th{color:var(--muted); font-weight:600; background:var(--panel2)}
+.tbl tr:hover td{background:var(--panel)}
+.tbl-wrap{overflow-x:auto}
+.ok{color:var(--mint)} .no{color:var(--rose)} .so{color:var(--amber)}
+
+/* pipeline */
+.pipe{display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin:18px 0}
+.stage{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 12px; cursor:pointer; text-align:center; position:relative; transition:transform .12s, border-color .12s}
+.stage:hover{transform:translateY(-2px)}
+.stage.on{border-color:currentColor; background:var(--panel2)}
+.stage .ic{font-size:1.5rem}
+.stage .nm{font-weight:700; margin-top:6px; font-size:.95rem}
+.stage .ds{font-size:.78rem; color:var(--muted); margin-top:2px}
+.stage::after{content:"›"; position:absolute; right:-11px; top:50%; transform:translateY(-50%); color:var(--faint); font-size:1.3rem}
+.stage:last-child::after{display:none}
+.stage.s1{color:var(--violet)} .stage.s2{color:var(--violet)} .stage.s3{color:var(--cyan)} .stage.s4{color:var(--amber)} .stage.s5{color:var(--mint)} .stage.s6{color:var(--mint)}
+.stage-detail{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; min-height:120px}
+.stage-detail h4{margin:0 0 8px; color:var(--text)}
+
+/* calculators */
+.calc{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px 22px; margin:18px 0; box-shadow:var(--shadow)}
+.calc h4{margin:0 0 14px; color:var(--text); font-size:1.08rem}
+.calc .row{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px}
+.calc label{display:block; font-size:.82rem; color:var(--muted); margin-bottom:4px}
+.calc input,.calc select{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 10px; font-size:.95rem}
+.calc .out{margin-top:16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px}
+.kpi{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:12px 14px}
+.kpi .l{font-size:.78rem; color:var(--muted)} .kpi .n{font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums} .kpi .s{font-size:.78rem; color:var(--faint)}
+.kpi.v .n{color:var(--violet)} .kpi.c .n{color:var(--cyan)} .kpi.a .n{color:var(--amber)} .kpi.m .n{color:var(--mint)} .kpi.r .n{color:var(--rose)}
+.note{font-size:.84rem; color:var(--faint); margin-top:10px}
+.bars{margin-top:14px}
+.bar{display:grid; grid-template-columns:140px 1fr 70px; gap:10px; align-items:center; font-size:.88rem; margin:6px 0}
+.bar .tr{height:14px; background:var(--bg2); border-radius:7px; overflow:hidden; border:1px solid var(--line); position:relative}
+.bar .fl{height:100%; border-radius:7px; background:linear-gradient(90deg,var(--violet),var(--cyan))}
+.bar .fl.over{background:linear-gradient(90deg,var(--amber),var(--rose))}
+.bar .nv{text-align:right; font-variant-numeric:tabular-nums; color:var(--muted)}
+
+/* model cards */
+.model{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px; display:flex; flex-direction:column; gap:10px}
+.model .nm{font-size:1.25rem; font-weight:800}
+.model .by{color:var(--muted); font-size:.88rem}
+.model ul{margin:4px 0 0; padding-left:18px; font-size:.92rem}
+.model li{margin:3px 0}
+.model .tag{align-self:flex-start; font-size:.78rem; padding:3px 9px; border-radius:999px}
+.model.wan .tag{background:var(--violet-dim); color:var(--violet)} .model.ltx .tag{background:var(--cyan-dim); color:var(--cyan)} .model.hy .tag{background:var(--amber-dim); color:var(--amber)}
+
+/* chooser */
+.chooser .q{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 16px}
+.chooser button{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:999px; padding:7px 13px; cursor:pointer; font-size:.9rem}
+.chooser button.on{background:var(--violet); border-color:var(--violet); color:#fff}
+.chooser .res{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:8px}
+
+/* use cases */
+.uc{display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:14px}
+.uc .card{display:flex; flex-direction:column; gap:6px}
+.uc .who{font-size:.8rem; color:var(--faint)}
+.uc .why{font-size:.88rem; color:var(--muted); border-top:1px dashed var(--line); padding-top:8px; margin-top:4px}
+
+/* roadmap accordion */
+.lvl{border:1px solid var(--line); border-radius:14px; margin:10px 0; background:var(--panel); overflow:hidden}
+.lvl summary{cursor:pointer; padding:14px 18px; font-weight:700; display:flex; justify-content:space-between; align-items:center; list-style:none}
+.lvl summary::-webkit-details-marker{display:none}
+.lvl summary::after{content:"+"; color:var(--faint); font-size:1.3rem}
+.lvl[open] summary::after{content:"−"}
+.lvl .ep{padding:0 18px 14px; display:grid; gap:8px}
+.ep div{display:grid; grid-template-columns:44px 1fr; gap:10px; font-size:.93rem}
+.ep div span:first-child{color:var(--faint); font-variant-numeric:tabular-nums}
+.ep div.now span{color:var(--mint)} .ep div.now span:first-child{font-weight:700}
+
+/* glossary */
+.gloss-search{width:100%; max-width:420px; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:1rem; margin:8px 0 16px}
+.gloss{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px}
+.gl{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px}
+.gl b{display:block; margin-bottom:4px} .gl span{font-size:.9rem; color:var(--muted)} .gl i{display:block; font-size:.8rem; color:var(--faint); font-style:normal; margin-top:6px}
+
+/* quiz */
+.qz{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin:12px 0}
+.qz .qq{font-weight:700; margin-bottom:10px}
+.qz .op{display:grid; gap:8px}
+.qz .op button{text-align:left; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 14px; cursor:pointer; font-size:.95rem}
+.qz .op button:hover{border-color:var(--violet)}
+.qz .op button.right{border-color:var(--mint); background:var(--mint-dim)}
+.qz .op button.wrong{border-color:var(--rose); background:var(--rose-dim)}
+.qz .ex{margin-top:10px; font-size:.92rem; color:var(--muted); display:none}
+.qz.done .ex{display:block}
+.score{font-size:1.1rem; font-weight:700; margin-top:14px}
+
+/* checklist */
+.chk label{display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px dashed var(--line); cursor:pointer}
+.chk input{margin-top:5px; accent-color:var(--mint)}
+.task{background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--mint); border-radius:0 14px 14px 0; padding:16px 20px; margin:14px 0}
+.task h4{margin:0 0 8px; color:var(--text)}
+
+footer{padding:50px 0 70px; color:var(--faint); font-size:.86rem; border-top:1px solid var(--line); margin-top:40px}
+.next{background:linear-gradient(135deg,var(--violet-dim),var(--cyan-dim)); border:1px solid var(--line); border-radius:16px; padding:22px 24px; margin-top:30px}
+.next h3{margin:0 0 8px}
+
+@media (max-width:980px){
+  .hero{grid-template-columns:1fr}
+  .g3,.g4{grid-template-columns:repeat(2,1fr)}
+  .pipe{grid-template-columns:repeat(3,1fr)} .stage::after{display:none}
+}
+@media (max-width:640px){
+  body{font-size:15.5px}
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  .pipe{grid-template-columns:repeat(2,1fr)}
+  .bar{grid-template-columns:100px 1fr 60px}
+  section{padding:44px 0 10px}
+  .series{display:none}
+}
+/* ep2 extras */
+.soc{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px; box-shadow:var(--shadow)}
+.soc svg{width:100%; height:auto; display:block}
+.soc .blk{cursor:pointer}
+.soc .blk rect{transition:stroke-width .12s}
+.soc .blk:hover rect{stroke-width:3}
+.spec{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px}
+.spec .card{display:flex; flex-direction:column; gap:4px}
+.spec .card .v{font-size:1.25rem; font-weight:800; color:var(--text)}
+.spec .card .k{font-size:.8rem; color:var(--faint)}
+.cmd{display:grid; grid-template-columns:1fr; gap:8px; margin:12px 0}
+.cmd pre{margin:0}
+.cmd .why{font-size:.86rem; color:var(--muted); padding:0 4px 8px}
+.step{display:grid; grid-template-columns:40px 1fr; gap:14px; margin:18px 0}
+.step .n{width:34px; height:34px; border-radius:50%; background:var(--violet-dim); color:var(--violet); font-weight:800; display:flex; align-items:center; justify-content:center; border:1px solid var(--violet)}
+.step h4{margin:4px 0 8px; color:var(--text)}
+.journal{width:100%; border-collapse:collapse; font-size:.9rem}
+.journal td,.journal th{border:1px solid var(--line); padding:8px 10px}
+.journal th{background:var(--panel2); color:var(--muted); text-align:left}
+.journal input{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px}
+/* ep3 extras */
+.path{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:18px 0}
+.path .card{position:relative}
+.path .card .hd{font-size:1.15rem; font-weight:800; margin-bottom:6px}
+.path .card ul{margin:8px 0 0; padding-left:18px; font-size:.92rem; color:var(--muted)}
+.gen textarea{width:100%; min-height:460px; background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:14px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.5; resize:vertical}
+.copy{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:8px; padding:6px 12px; cursor:pointer; font-size:.84rem; margin-top:8px}
+.ts{border:1px solid var(--line); border-radius:12px; background:var(--panel); margin:10px 0; overflow:hidden}
+.ts summary{padding:12px 16px; cursor:pointer; font-weight:600; list-style:none; display:flex; gap:10px; align-items:center}
+.ts summary::-webkit-details-marker{display:none}
+.ts summary code{background:var(--rose-dim); color:var(--rose)}
+.ts .bd{padding:0 16px 14px; font-size:.93rem; color:var(--muted)}
+.ts .bd pre{margin:8px 0 0}
+@media (max-width:760px){.path{grid-template-columns:1fr}}
+/* ep4 extras */
+.stack{display:flex; flex-direction:column; gap:6px; margin-top:6px}
+.calc label.layer{display:flex; font-size:.9rem; color:var(--text); margin:0}
+.calc .layer input{width:auto; padding:0}
+.layer{display:flex; align-items:center; gap:10px; background:var(--bg2); border:1px solid var(--line); border-radius:10px; padding:9px 12px; cursor:pointer; font-size:.9rem; user-select:none}
+.layer input{accent-color:var(--cyan)}
+.layer.on{border-color:var(--cyan); background:var(--cyan-dim)}
+.layer .rk{margin-left:auto; font-size:.76rem; padding:2px 8px; border-radius:999px}
+.rk.lo{background:var(--mint-dim); color:var(--mint)} .rk.md{background:var(--amber-dim); color:var(--amber)} .rk.hi{background:var(--rose-dim); color:var(--rose)}
+.meter{height:16px; background:var(--bg2); border:1px solid var(--line); border-radius:8px; overflow:hidden; margin:4px 0 10px}
+.meter>div{height:100%; background:linear-gradient(90deg,var(--violet),var(--cyan),var(--mint)); transition:width .2s}
+.split{display:flex; height:34px; border-radius:10px; overflow:hidden; border:1px solid var(--line); margin:8px 0 4px}
+.split>div{display:flex; align-items:center; justify-content:center; font-size:.78rem; color:#fff; white-space:nowrap; overflow:hidden; transition:flex-grow .2s}
+.legend{display:flex; gap:14px; flex-wrap:wrap; font-size:.82rem; color:var(--muted)}
+.legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:middle}
+.ts{border:1px solid var(--line); border-radius:12px; background:var(--panel); margin:10px 0; overflow:hidden}
+.ts summary{padding:12px 16px; cursor:pointer; font-weight:600; list-style:none}
+.ts summary::-webkit-details-marker{display:none}
+.ts summary code{background:var(--rose-dim); color:var(--rose)}
+.ts .bd{padding:0 16px 14px; font-size:.93rem; color:var(--muted)}
+.ts .bd pre{margin:8px 0 0}
+.opt{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:16px 0}
+.opt .card .hd{font-weight:800; font-size:1.05rem; margin-bottom:4px}
+.opt .card .tg{font-size:.78rem; color:var(--faint); margin-bottom:8px}
+@media (max-width:900px){.opt{grid-template-columns:1fr}}
+/* ep5 extras */
+.tree{background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.6; overflow-x:auto; white-space:pre}
+.tree .d{color:#8fd3ff} .tree .c{color:#7a80b0}
+.planner .grp{border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:8px 0; background:var(--bg2)}
+.planner .grp h5{margin:0 0 6px; font-size:.95rem}
+.planner label.it{display:flex; gap:8px; align-items:center; font-size:.88rem; color:var(--text); margin:3px 0}
+.planner label.it input{width:auto; padding:0}
+.planner label.it span.sz{margin-left:auto; color:var(--faint); font-variant-numeric:tabular-nums}
+.trust{display:inline-block; font-size:.76rem; padding:2px 8px; border-radius:999px}
+.t1{background:var(--mint-dim); color:var(--mint)} .t2{background:var(--cyan-dim); color:var(--cyan)} .t3{background:var(--amber-dim); color:var(--amber)} .t4{background:var(--rose-dim); color:var(--rose)}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="series"><a href="pgx-comfyui-video-index.html" title="전체 목차" style="color:inherit;text-decoration:none">☰ 목차</a> · <b>PGX × ComfyUI</b> 고화질 동영상 생성 실습 · 5편 / 22편</div>
+    <nav class="topnav" id="topnav">
+      <a href="#s1">모델 해부</a><a href="#s2">포맷</a><a href="#s3">출처·신뢰</a><a href="#s4">HF CLI</a><a href="#s5">3종 레시피</a><a href="#s6">경로 연결</a><a href="#s7">무결성</a><a href="#s8">디스크 설계</a><a href="#s9">선택 매트릭스</a><a href="#s10">실습</a><a href="#s11">트러블슈팅</a><a href="#s12">용어</a><a href="#s13">퀴즈</a><a href="#s14">과제</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" aria-label="테마 전환">☾ 다크</button>
+  </div>
+  <div class="progress" id="progress"></div>
+</div>
+
+<main class="wrap">
+
+<header class="hero">
+  <div>
+    <div class="meta" style="margin:0 0 18px">
+      <span class="pill v">Level 1 · 환경 구축</span><span class="pill">5편 / 22편</span><span class="pill">읽기 60분 + 실습 3시간(다운로드 포함)</span>
+    </div>
+    <h1>모델 관리<br>수백 GB를 질서 있게 들여놓기</h1>
+    <p class="sub">비디오 워크플로 하나는 모델 파일 4~7개를 요구합니다. 세 모델 계열을 정밀도별로 받으면 금세 수백 GB가 됩니다. 이 편은 어떤 파일이 왜 필요한지, 어느 포맷을 고를지, 어디서 받아 어디에 둘지, 그리고 6개월 뒤에도 "이 영상은 어떤 가중치로 만들었나"에 답할 수 있게 기록하는 방법까지 다룹니다.</p>
+    <div class="meta">
+      <span class="pill c">safetensors · fp8_scaled · GGUF · NVFP4</span><span class="pill c">hf CLI · Xet</span><span class="pill c">extra_model_paths.yaml</span><span class="pill m">SHA-256 매니페스트</span>
+    </div>
+  </div>
+  <div class="calc planner" id="planner" style="margin:0">
+    <h4>디스크 플래너 — 받을 파일을 고르세요</h4>
+    <div id="planGroups"></div>
+    <div class="row" style="margin-top:10px">
+      <div><label>PGX SSD 용량</label><select id="plDisk"><option value="1000">1 TB</option><option value="2000">2 TB</option><option value="4000" selected>4 TB</option></select></div>
+      <div><label>출력·데이터셋·캐시 몫 (GB)</label><input type="number" id="plReserve" value="400"></div>
+    </div>
+    <div class="out">
+      <div class="kpi v"><div class="l">선택한 모델 합계</div><div class="n" id="plSum">—</div></div>
+      <div class="kpi m"><div class="l">남는 공간</div><div class="n" id="plFree">—</div><div class="s">OS·출력·캐시 몫 제외 후</div></div>
+    </div>
+    <div class="meter"><div id="plBar" style="width:0"></div></div>
+    <p class="note" style="margin-top:0">파일 크기는 2026년 10월 저장소 목록 기준 근사값입니다. 10장 실습의 목록 스크립트가 실제 크기를 알려 줍니다.</p>
+  </div>
+</header>
+
+<div class="prose">
+<div class="callout key"><b>이 편을 마치면</b>
+<ul style="margin:0">
+<li>비디오 워크플로가 요구하는 모델 파일 종류(DiT·텍스트 인코더·VAE·보조 모델·업스케일러·LoRA)와 ComfyUI 폴더의 대응을 안다</li>
+<li>safetensors·pickle·Diffusers 폴더·single-file, bf16·fp8_scaled·GGUF·NVFP4의 차이와 PGX에서의 선택 기준을 설명할 수 있다</li>
+<li>원 저장소·Comfy-Org 재포장·커뮤니티 변형의 신뢰 수준을 구분하고 라이선스를 원본에서 확인할 수 있다</li>
+<li>hf CLI·Python API로 필요한 파일만 골라 받고, 커밋을 고정하고, 캐시 중복을 피할 수 있다</li>
+<li>Wan 2.2·LTX-2.3·HunyuanVideo 1.5의 필수·선택 파일을 받아 /data/models에 정리하고 ComfyUI에 연결할 수 있다</li>
+<li>SHA-256 검증과 모델 매니페스트로 재현성과 무결성을 관리할 수 있다</li>
+<li>디스크 예산을 짜고, 작업별로 어떤 파일 조합을 쓸지 선택 매트릭스를 만들 수 있다</li>
+</ul></div>
+</div>
+
+<!-- ===================== 1 ===================== -->
+<section id="s1">
+<div class="sec-head"><span class="sec-num">1장</span><h2>비디오 워크플로의 모델 파일 해부</h2></div>
+<div class="prose">
+<p class="lead">1편 3장의 파이프라인 6단계를 파일로 바꾸면 이렇습니다. 모든 비디오 워크플로는 이 중 몇 개를 고르는 일입니다.</p>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>역할</th><th>파이프라인 단계 (1편)</th><th>ComfyUI 폴더</th><th>로더 노드 (예)</th><th>크기 감각</th><th>필수?</th></tr></thead>
+<tbody>
+<tr><td><strong>DiT (확산 모델 본체)</strong></td><td>디노이징</td><td><code>diffusion_models/</code> (구 이름 <code>unet/</code>)</td><td>Load Diffusion Model (UNETLoader)</td><td>10~60GB</td><td class="ok">항상</td></tr>
+<tr><td><strong>통합 체크포인트</strong></td><td>DiT + VAE (+ 오디오 VAE) 한 파일</td><td><code>checkpoints/</code></td><td>Load Checkpoint</td><td>25~45GB</td><td class="so">LTX-2.3 공식 배포 방식</td></tr>
+<tr><td><strong>텍스트 인코더</strong></td><td>텍스트 인코딩</td><td><code>text_encoders/</code> (구 이름 <code>clip/</code>)</td><td>Load CLIP (CLIPLoader) · 모델 전용 로더</td><td>0.4~25GB</td><td class="ok">항상</td></tr>
+<tr><td><strong>VAE</strong></td><td>잠재 ↔ 픽셀</td><td><code>vae/</code></td><td>Load VAE</td><td>0.2~3GB</td><td class="ok">항상 (통합 체크포인트면 내장)</td></tr>
+<tr><td><strong>비전 인코더</strong></td><td>I2V의 입력 이미지 이해</td><td><code>clip_vision/</code></td><td>Load CLIP Vision</td><td>0.4~1.3GB</td><td class="so">일부 I2V</td></tr>
+<tr><td><strong>잠재 업스케일러</strong></td><td>2단계 생성(저해상도 → 고해상도)</td><td><code>latent_upscale_models/</code></td><td>모델 전용 로더</td><td>~1GB</td><td class="so">LTX 2단계·Hunyuan SR</td></tr>
+<tr><td><strong>LoRA</strong></td><td>디노이징 보조 (증류·스타일·캐릭터)</td><td><code>loras/</code></td><td>LoraLoaderModelOnly</td><td>0.1~8GB</td><td class="so">16편부터 본격</td></tr>
+<tr><td><strong>픽셀 업스케일러·보간</strong></td><td>후처리</td><td><code>upscale_models/</code> · 노드 전용 폴더</td><td>Load Upscale Model · 보간 노드</td><td>0.05~5GB</td><td class="so">12·13편</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<div class="callout warn"><b>VAE는 모델마다 다르다 — 가장 흔한 조용한 실수</b>
+<p>같은 Wan 2.2 안에서도 14B 모델은 <code>wan_2.1_vae</code>(공간 8배 압축)를, 5B 모델은 <code>wan2.2_vae</code>(더 높은 압축률)를 씁니다. HunyuanVideo 1.5는 공간 16배 압축 VAE를, LTX-2.3은 체크포인트 안에 자체 VAE를 갖고 있습니다. 틀린 VAE를 연결하면 에러가 나는 게 아니라 <strong>색이 번지거나 격자 무늬가 낀 영상</strong>이 나옵니다. 그래서 이 편은 폴더 안을 모델 계열별 하위 폴더로 나누고, 매니페스트에 "이 DiT는 이 VAE와 짝"을 기록합니다.</p></div>
+</div>
+</section>
+
+<!-- ===================== 2 ===================== -->
+<section id="s2">
+<div class="sec-head"><span class="sec-num">2장</span><h2>파일 포맷과 정밀도 — 무엇을 받을 것인가</h2></div>
+<div class="prose">
+<h3>컨테이너: safetensors를 받고, pickle은 받지 않는다</h3>
+<p><strong>safetensors</strong>는 맨 앞에 JSON 헤더(텐서 이름·dtype·모양·오프셋)가 있고 그 뒤에 원시 바이트가 이어지는 단순한 포맷입니다. 실행 코드가 들어갈 자리가 없어 안전하고, 메모리 매핑(mmap)으로 필요한 부분만 읽을 수 있어 로드가 빠릅니다. 반대로 <code>.ckpt</code>·<code>.pt</code>·<code>.pth</code>·<code>.bin</code>은 파이썬 pickle 기반이라 <strong>파일을 여는 순간 임의 코드가 실행될 수 있습니다</strong>. 2026년의 주요 비디오 모델은 모두 safetensors로 배포되므로, 이 랩의 규칙은 간단합니다: safetensors(또는 GGUF)만 받는다. 예외가 필요하면 그 파일만 격리된 컨테이너에서 변환한다.</p>
+
+<h3>레이아웃: Diffusers 폴더 vs single-file</h3>
+<p>모델 원 저장소는 종종 <strong>Diffusers 레이아웃</strong>입니다 — <code>transformer/</code>, <code>vae/</code>, <code>text_encoder/</code> 폴더에 여러 조각(shard)과 설정 JSON이 나뉘어 있습니다. ComfyUI는 주로 <strong>single-file</strong>(구성 요소당 safetensors 한 개)을 씁니다. 그래서 ComfyUI 사용자는 보통 원 저장소가 아니라 Comfy-Org가 ComfyUI용으로 다시 묶은 <em>repackaged</em> 저장소에서 받습니다. 예를 들어 HunyuanVideo 1.5 원 저장소는 해상도별 Diffusers 폴더 구조이고, ComfyUI용 파일은 <code>Comfy-Org/HunyuanVideo_1.5_repackaged</code>의 <code>split_files/</code> 아래에 있습니다.</p>
+
+<h3>정밀도 변형 — PGX 기준 판단</h3>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>변형</th><th>파일명에서 찾는 표시</th><th>파라미터당</th><th>품질</th><th>PGX에서의 용도 (4편 결론 반영)</th></tr></thead>
+<tbody>
+<tr><td><strong>bf16 / fp16</strong></td><td><code>_bf16</code> <code>_fp16</code> 또는 표시 없음</td><td>2바이트</td><td class="ok">기준</td><td><strong>기본으로 받는다.</strong> 품질 기준점, LoRA 학습(17편)의 필수 베이스, 메모리 여유가 있으니 상주 가능</td></tr>
+<tr><td><strong>fp8_scaled</strong></td><td><code>_fp8_scaled</code> <code>_fp8_e4m3fn_scaled</code></td><td>1바이트 + 스케일</td><td class="ok">bf16에 근접</td><td>함께 받는다. FP8 행렬곱(<code>fp8_e4m3fn_fast</code>) 속도 실험용, 여러 모델 동시 상주용, 배포처(소비자 GPU) 품질 미리보기용</td></tr>
+<tr><td>fp8 (단순 변환)</td><td><code>_fp8_e4m3fn</code> (scaled 없음)</td><td>1바이트</td><td class="so">층에 따라 손실</td><td>scaled 버전이 있으면 그쪽을 쓴다</td></tr>
+<tr><td><strong>GGUF</strong></td><td><code>.gguf</code> · <code>Q8_0</code> <code>Q6_K</code> <code>Q5_K_M</code> <code>Q4_K_M</code></td><td>0.5~1.06바이트</td><td class="so">Q8≈fp8, Q4는 눈에 띔</td><td>원칙적으로 받지 않는다. 메모리 절약용 포맷이고, 역양자화 비용 때문에 연산 바운드인 비디오에서 대개 bf16보다 느리다. 커뮤니티 비교·배포처 테스트용으로만</td></tr>
+<tr><td><strong>NVFP4</strong></td><td><code>_nvfp4</code> · <code>fp4</code></td><td>약 0.56바이트</td><td class="so">모델·양자화 품질 의존</td><td>제공되는 모델만 실험용으로. 4편 실습 4 방식으로 실효 속도를 확인한 뒤 판단</td></tr>
+<tr><td>int8 계열</td><td><code>_int8</code> 등</td><td>1바이트</td><td class="so">변형마다 다름</td><td>특정 워크플로가 요구할 때만</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<h3>헤더를 직접 열어 보기</h3>
+<p>파일명은 사람이 붙인 것이라 틀릴 수 있습니다. safetensors 헤더는 거짓말을 하지 않습니다. 10장 실습에서 쓸 스크립트입니다.</p>
+<pre><code># /data/tools/inspect_st.py   사용: python inspect_st.py 파일.safetensors
+import json, struct, sys, collections
+with open(sys.argv[1], "rb") as f:
+    n = struct.unpack("&lt;Q", f.read(8))[0]          # 첫 8바이트 = 헤더 길이 (little-endian u64)
+    h = json.loads(f.read(n))
+meta = h.pop("__metadata__", {})
+dt = collections.Counter(); params = collections.Counter()
+for name, t in h.items():
+    c = 1
+    for d in t["shape"]: c *= d
+    dt[t["dtype"]] += 1; params[t["dtype"]] += c
+print(f"텐서 {len(h)}개, 총 파라미터 {sum(params.values())/1e9:.2f}B")
+for k in dt: print(f"  {k:10s} 텐서 {dt[k]:5d}개  파라미터 {params[k]/1e9:6.2f}B")
+print("메타데이터 키:", list(meta)[:12])
+print("예시 텐서:", list(h)[:5])</code></pre>
+<p>fp8_scaled 파일을 열면 대부분 <code>F8_E4M3</code>이고 일부(정규화·바이어스·스케일)가 <code>F32</code>/<code>BF16</code>으로 남아 있는 것을 볼 수 있습니다. 통합 체크포인트를 열면 텐서 이름 접두사로 DiT·VAE·오디오 VAE가 한 파일에 들어 있음을 확인할 수 있습니다. "이 파일이 14B가 맞나", "정말 scaled인가"를 이걸로 판단합니다.</p>
+</div>
+</section>
+
+<!-- ===================== 3 ===================== -->
+<section id="s3">
+<div class="sec-head"><span class="sec-num">3장</span><h2>출처와 신뢰 — 어디서 받을 것인가</h2></div>
+<div class="prose">
+<p class="lead">같은 가중치가 여러 저장소에 다른 이름·다른 포맷으로 올라와 있습니다. MSP 관점에서 이건 공급망 문제입니다. 출처를 네 등급으로 나눠 관리합니다.</p>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>등급</th><th>출처</th><th>예시</th><th>쓰는 경우</th></tr></thead>
+<tbody>
+<tr><td><span class="trust t1">1 · 원 제작사</span></td><td>모델 제작사 공식 저장소</td><td><code>Wan-AI/*</code> · <code>Lightricks/LTX-2.3</code> · <code>tencent/HunyuanVideo-1.5</code></td><td>라이선스 원문 확인, 원본 대조, 공식 배포 체크포인트(LTX)</td></tr>
+<tr><td><span class="trust t2">2 · ComfyUI 공식 재포장</span></td><td>Comfy-Org 조직</td><td><code>Comfy-Org/Wan_2.2_ComfyUI_Repackaged</code> · <code>Comfy-Org/Wan_2.1_ComfyUI_repackaged</code> · <code>Comfy-Org/HunyuanVideo_1.5_repackaged</code> · <code>Comfy-Org/ltx-2</code></td><td><strong>이 시리즈의 기본 출처.</strong> ComfyUI 템플릿 워크플로가 이 파일명을 그대로 참조한다</td></tr>
+<tr><td><span class="trust t3">3 · 알려진 커뮤니티</span></td><td>오래 활동한 기여자</td><td><code>Kijai/*</code>(분리 파일·래퍼 노드용) · <code>QuantStack/*</code>·<code>unsloth/*</code>(GGUF)</td><td>특정 래퍼 노드가 요구할 때, 커뮤니티 변형 비교</td></tr>
+<tr><td><span class="trust t4">4 · 기타</span></td><td>개인 병합·"올인원"·재업로드</td><td>"Rapid AIO", "merged", 출처 불명 재업로드</td><td>랩 기본 환경에는 넣지 않는다. 필요하면 별도 venv·별도 폴더에서 평가 후</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<div class="callout warn"><b>라이선스는 반드시 원 제작사 저장소에서 확인</b>
+<p>2차 정리 사이트나 재포장 저장소의 라이선스 표기가 원본과 다른 경우가 실제로 있습니다. 예를 들어 HunyuanVideo 1.5를 "Apache 2.0"으로 소개하는 정리 페이지가 있지만, Tencent 원 저장소의 라이선스는 <strong>Tencent Hunyuan Community License</strong>입니다(지역 제한·이용 정책 포함, OSI 승인 오픈소스 아님). 반면 HunyuanVideo 1.5가 쓰는 Qwen2.5-VL 기반 텍스트 인코더 파일은 Apache 2.0입니다. 이처럼 <strong>한 워크플로 안의 파일마다 라이선스가 다를 수 있으므로</strong> 매니페스트(7장)에 파일별 라이선스를 기록합니다. 2026년 10월 기준 정리:</p>
+<ul style="margin:0">
+<li>Wan 2.2 가중치 · umT5 인코더 — Apache 2.0</li>
+<li>LTX-2.3 — LTX-2 Community License(연매출 기준 이하 무료, 초과 시 별도 계약) · Gemma 3 텍스트 인코더 — Gemma 이용 약관(Google 저장소에서 동의 필요)</li>
+<li>HunyuanVideo 1.5 — Tencent Hunyuan Community License · Qwen2.5-VL 인코더 — Apache 2.0. <strong>주의: 이 라이선스는 "적용 지역(Territory)"을 전 세계에서 유럽연합·영국·대한민국을 뺀 곳으로 정의하고, 지역 밖에서 모델이나 그 출력물(Output)을 사용·배포·전시하지 말라고 적고 있습니다.</strong> 한국에서 운영하거나 한국 고객에게 납품하는 경우 학습·비교용 실험 외의 사용은 법무 검토 전까지 하지 않습니다(14·22편).</li>
+</ul></div>
+</div>
+</section>
+
+<!-- ===================== 4 ===================== -->
+<section id="s4">
+<div class="sec-head"><span class="sec-num">4장</span><h2>Hugging Face CLI로 받기 — 필요한 파일만, 한 번만</h2></div>
+<div class="prose">
+<p class="lead">재포장 저장소 하나가 수백 GB입니다. 저장소 통째로 받는 <code>git clone</code>은 쓰지 않습니다. 파일 단위로 골라 받고, 커밋을 고정하고, 캐시 중복을 피하는 세 가지가 핵심입니다.</p>
+
+<h3>설치와 로그인</h3>
+<pre><code># hf CLI를 전역 도구로 설치 (ComfyUI venv와 분리)
+uv tool install "huggingface_hub[hf_xet]"
+hf version
+
+# 토큰: huggingface.co → Settings → Access Tokens → "Read" (또는 Fine-grained, gated repo 읽기 허용)
+hf auth login            # 토큰 붙여넣기. git credential 저장은 No로 둔다
+hf auth whoami
+
+# ~/.bashrc 와 systemd 유닛 Environment= 에 함께
+export HF_HOME=/data/cache/hf             # 토큰·메타데이터·Xet 청크 캐시 위치
+export HF_XET_HIGH_PERFORMANCE=1          # Xet 병렬 전송을 공격적으로 (10GbE·빠른 NVMe에서 유효)</code></pre>
+<p>Hugging Face는 대용량 파일 저장을 Git LFS에서 <strong>Xet</strong>(청크 단위 중복 제거 저장소)로 옮겼습니다. <code>hf_xet</code>가 설치되어 있으면 자동으로 Xet 경로로 받고, 끊겨도 이어받기가 됩니다. 예전 가이드의 <code>HF_HUB_ENABLE_HF_TRANSFER</code>는 Xet 시대에는 필요 없습니다.</p>
+
+<h3>파일 단위 다운로드의 세 가지 형태</h3>
+<pre><code># 1) 파일 하나
+hf download Comfy-Org/Wan_2.2_ComfyUI_Repackaged \
+  split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors \
+  --local-dir /data/hf-stage/Comfy-Org/Wan_2.2_ComfyUI_Repackaged
+
+# 2) 패턴 (high·low 두 파일을 한 번에)
+hf download Comfy-Org/Wan_2.2_ComfyUI_Repackaged \
+  --include "split_files/diffusion_models/wan2.2_t2v_*_noise_14B_fp16.safetensors" \
+  --local-dir /data/hf-stage/Comfy-Org/Wan_2.2_ComfyUI_Repackaged
+
+# 3) 커밋 고정 — 같은 가중치를 6개월 뒤에도 받을 수 있게
+hf download Lightricks/LTX-2.3 ltx-2.3-22b-dev.safetensors \
+  --revision &lt;커밋SHA&gt; --local-dir /data/hf-stage/Lightricks/LTX-2.3</code></pre>
+
+<div class="callout warn"><b>캐시 중복의 함정</b>
+<p><code>--local-dir</code> 없이 받으면 파일이 <code>HF_HOME/hub/</code> 캐시에 저장됩니다. 그걸 다시 <code>/data/models</code>로 <em>복사</em>하면 30GB 파일이 두 번 존재합니다. 이 랩은 처음부터 <code>--local-dir</code>로 스테이징 폴더(<code>/data/hf-stage</code>)에 받고, ComfyUI 폴더에는 <strong>심볼릭 링크</strong>만 둡니다(5장의 fetch 스크립트가 자동으로). 또 하나: Xet 청크 캐시(<code>HF_HOME/xet</code>)도 시간이 지나면 수십 GB가 됩니다. 8장에서 정리합니다.</p></div>
+
+<h3>받기 전에 목록부터 — 정확한 파일명과 크기</h3>
+<p>파일명은 버전이 바뀌며 달라집니다(예: <code>-1.1</code> 접미사). 기억이나 블로그 글이 아니라 저장소 목록에서 확인합니다.</p>
+<pre><code># /data/tools/list_repo.py   사용: uv run --with "huggingface_hub[hf_xet]" list_repo.py Comfy-Org/HunyuanVideo_1.5_repackaged [하위경로] [필터]
+import sys
+from huggingface_hub import HfApi
+repo = sys.argv[1]; sub = sys.argv[2] if len(sys.argv) &gt; 2 else ""; flt = sys.argv[3] if len(sys.argv) &gt; 3 else ""
+api = HfApi()
+print("최신 커밋:", api.model_info(repo).sha)
+tot = 0
+for f in api.list_repo_tree(repo, path_in_repo=sub or None, recursive=True, expand=True):
+    if not hasattr(f, "size") or f.size is None or flt not in f.path: continue
+    sha = f.lfs.sha256[:12] if getattr(f, "lfs", None) else "-"
+    print(f"{f.size/1e9:8.2f} GB  {sha}  {f.path}"); tot += f.size
+print(f"합계 {tot/1e9:.1f} GB")</code></pre>
+</div>
+</section>
+
+<!-- ===================== 5 ===================== -->
+<section id="s5">
+<div class="sec-head"><span class="sec-num">5장</span><h2>3종 모델 다운로드 레시피</h2></div>
+<div class="prose">
+<p class="lead">원칙은 "bf16을 기본으로, fp8_scaled는 실험용으로 함께, 나머지는 필요할 때". 각 표의 <strong>필수</strong>는 7·9·14편 첫 워크플로에 필요한 것, <strong>권장</strong>은 8·12편 등에서 곧 쓰는 것, <strong>선택</strong>은 실험용입니다. 크기는 근사값이며 정확한 파일명·크기는 4장의 목록 스크립트로 확인하세요.</p>
+
+<h3>폴더 구조 결정 — 평평하게, 정보는 매니페스트에</h3>
+<p>ComfyUI는 모델 폴더 안의 하위 폴더도 인식하므로 <code>diffusion_models/wan22/…</code>처럼 계열별로 나눌 수 있습니다. 하지만 이 랩은 <strong>평평한 구조</strong>를 택합니다. 이유: ComfyUI 공식 템플릿 워크플로는 파일명만으로 모델을 찾기 때문에, 하위 폴더에 두면 템플릿을 열 때마다 "모델 없음"으로 표시되고 다운로드 대화상자가 같은 30GB 파일을 루트 폴더에 다시 받으려 합니다. 다행히 재포장 파일명은 이미 <code>wan2.2_</code>, <code>ltx-2.3-</code>, <code>hunyuanvideo1.5_</code> 같은 접두사로 계열이 구분되므로 충돌이 없습니다. 계열·짝 정보는 7장의 매니페스트가 기억합니다.</p>
+</div>
+<div class="tree"><span class="d">/data/models/</span>
+├── <span class="d">diffusion_models/</span>     wan2.2_ti2v_5B_fp16 · wan2.2_t2v/i2v_high/low_noise_14B_fp16 · hunyuanvideo1.5_720p_t2v_fp16 …
+├── <span class="d">checkpoints/</span>          ltx-2.3-22b-dev · ltx-2.3-22b-distilled-1.1   <span class="c"># LTX는 통합 체크포인트</span>
+├── <span class="d">text_encoders/</span>        umt5_xxl_fp16 · gemma_3_12B_it · qwen_2.5_vl_7b · byt5_small_glyphxl_fp16
+├── <span class="d">vae/</span>                  wan_2.1_vae · wan2.2_vae · hunyuanvideo15_vae_fp16
+├── <span class="d">clip_vision/</span>          sigclip_vision_patch14_384   <span class="c"># Hunyuan I2V</span>
+├── <span class="d">latent_upscale_models/</span> ltx-2.3-spatial-upscaler-x2-1.1   <span class="c"># LTX 2단계</span>
+├── <span class="d">loras/</span>                ltx-2.3 distilled LoRA · (16편) wan2.2 lightx2v …
+├── <span class="d">upscale_models/</span>       (12편)
+└── models.lock.json      <span class="c"># 7장 매니페스트 — 출처·커밋·SHA-256·라이선스·짝</span>
+<span class="d">/data/hf-stage/</span>              <span class="c"># 실제 파일이 사는 곳 (저장소 구조 그대로). 위 폴더들은 여기를 가리키는 심볼릭 링크</span></div>
+
+<div class="prose">
+<h3>Wan 2.2 — Apache 2.0</h3>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>파일</th><th>저장소 · 경로</th><th>폴더</th><th>크기(약)</th><th>구분</th><th>짝·메모</th></tr></thead>
+<tbody>
+<tr><td><code>wan2.2_ti2v_5B_fp16.safetensors</code></td><td>Comfy-Org/Wan_2.2_ComfyUI_Repackaged · split_files/diffusion_models</td><td>diffusion_models</td><td>10 GB</td><td class="ok">필수</td><td>VAE는 <code>wan2.2_vae</code>. 첫 동작 확인용(10장)</td></tr>
+<tr><td><code>wan2.2_vae.safetensors</code></td><td>〃 · split_files/vae</td><td>vae</td><td>1.4 GB</td><td class="ok">필수</td><td>5B 전용</td></tr>
+<tr><td><code>wan2.2_t2v_high_noise_14B_fp16</code> · <code>…low_noise_14B_fp16</code></td><td>〃 · split_files/diffusion_models</td><td>diffusion_models</td><td>28.6 GB × 2</td><td class="ok">필수</td><td>MoE 두 전문가는 반드시 함께. VAE는 <code>wan_2.1_vae</code></td></tr>
+<tr><td><code>wan_2.1_vae.safetensors</code></td><td>〃 · split_files/vae</td><td>vae</td><td>0.25 GB</td><td class="ok">필수</td><td>14B 전용</td></tr>
+<tr><td><code>umt5_xxl_fp16.safetensors</code></td><td>Comfy-Org/Wan_2.1_ComfyUI_repackaged · split_files/text_encoders</td><td>text_encoders</td><td>11.4 GB</td><td class="ok">필수</td><td>5B·14B 공용. 텍스트 인코더는 2.1 저장소에 있다</td></tr>
+<tr><td><code>wan2.2_i2v_high_noise_14B_fp16</code> · <code>…low_noise_14B_fp16</code></td><td>Wan_2.2 repackaged · diffusion_models</td><td>diffusion_models</td><td>28.6 GB × 2</td><td class="so">권장</td><td>8편 I2V</td></tr>
+<tr><td><code>wan2.2_t2v_*_noise_14B_fp8_scaled</code></td><td>〃</td><td>diffusion_models</td><td>14.3 GB × 2</td><td>선택</td><td>4편 FP8 행렬곱 실험</td></tr>
+<tr><td><code>umt5_xxl_fp8_e4m3fn_scaled</code></td><td>Wan_2.1 repackaged · text_encoders</td><td>text_encoders</td><td>6.7 GB</td><td>선택</td><td>PGX에서는 불필요(4편 6장). 배포처 비교용</td></tr>
+<tr><td><code>wan2.2_*_lightx2v_4steps_lora_*</code></td><td>Wan_2.2 repackaged · split_files/loras</td><td>loras</td><td>~0.6 GB × 4</td><td>선택</td><td>16편 증류. high/low 짝으로</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="prose">
+<h3>LTX-2.3 — LTX-2 Community License · Gemma 이용 약관</h3>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>파일</th><th>저장소</th><th>폴더</th><th>크기(약)</th><th>구분</th><th>짝·메모</th></tr></thead>
+<tbody>
+<tr><td><code>ltx-2.3-22b-dev.safetensors</code></td><td>Lightricks/LTX-2.3</td><td>checkpoints</td><td>44 GB</td><td class="ok">필수</td><td>통합 체크포인트(DiT + 영상 VAE + 오디오 VAE). <strong>diffusion_models가 아니라 checkpoints</strong>에</td></tr>
+<tr><td>distilled LoRA (목록에서 <code>distilled</code>·<code>lora</code> 패턴으로 확인)</td><td>Lightricks/LTX-2.3</td><td>loras</td><td>7.1 GB</td><td class="ok">필수</td><td>공식 2단계 워크플로의 2단계에 사용</td></tr>
+<tr><td><code>ltx-2.3-spatial-upscaler-x2-1.1.safetensors</code></td><td>Lightricks/LTX-2.3</td><td>latent_upscale_models</td><td>1 GB</td><td class="ok">필수</td><td>2단계(저해상도 → 2배) 잠재 업스케일. x2만 있으면 된다</td></tr>
+<tr><td><code>gemma_3_12B_it.safetensors</code></td><td>Comfy-Org/ltx-2 · split_files/text_encoders</td><td>text_encoders</td><td>24 GB</td><td class="ok">필수</td><td>Gemma 3 12B bf16 단일 파일. Google 원 저장소는 약관 동의 필요</td></tr>
+<tr><td><code>ltx-2.3-22b-distilled-1.1.safetensors</code></td><td>Lightricks/LTX-2.3</td><td>checkpoints</td><td>44 GB</td><td class="so">권장</td><td>단일 단계 고속 생성(8스텝 내외). 프리뷰·대량 변형용</td></tr>
+<tr><td><code>ltx-2.3-22b-dev-fp8.safetensors</code></td><td>Lightricks/LTX-2.3-fp8</td><td>checkpoints</td><td>~27 GB</td><td>선택</td><td>FP8 실험. NVFP4 변형이 있다면 같은 방식으로</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<p>LTX는 노드 구성이 다른 두 모델과 다릅니다. 체크포인트 로더로 DiT·VAE를, 별도의 LTX 전용 텍스트 인코더 로더로 Gemma를 올립니다. 공식 문서에는 Gemma를 로컬에 두지 않고 API로 인코딩하는 노드도 소개되어 있지만, 이 시리즈는 데이터를 밖으로 보내지 않는 것이 전제이므로(1편 2장) 로컬 Gemma를 씁니다. 128GB PGX에서는 Gemma bf16 24GB를 상주시켜도 문제없습니다.</p>
+
+<h3>HunyuanVideo 1.5 — Tencent Hunyuan Community License</h3>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>파일</th><th>저장소 · 경로</th><th>폴더</th><th>크기(약)</th><th>구분</th><th>짝·메모</th></tr></thead>
+<tbody>
+<tr><td><code>hunyuanvideo1.5_720p_t2v_fp16.safetensors</code></td><td>Comfy-Org/HunyuanVideo_1.5_repackaged · split_files/diffusion_models</td><td>diffusion_models</td><td>16.7 GB</td><td class="ok">필수</td><td>480p 변형도 있다. PGX는 720p 기준</td></tr>
+<tr><td><code>qwen_2.5_vl_7b.safetensors</code></td><td>〃 · split_files/text_encoders</td><td>text_encoders</td><td>16.6 GB</td><td class="ok">필수</td><td>bf16 원본. fp8_scaled(9.4GB)도 있음</td></tr>
+<tr><td><code>byt5_small_glyphxl_fp16.safetensors</code></td><td>〃 · split_files/text_encoders</td><td>text_encoders</td><td>0.44 GB</td><td class="ok">필수</td><td>화면 속 글자(간판·자막) 렌더링용 보조 인코더</td></tr>
+<tr><td><code>hunyuanvideo15_vae_fp16.safetensors</code></td><td>〃 · split_files/vae</td><td>vae</td><td>~2.5 GB</td><td class="ok">필수</td><td>공간 16배·시간 4배 압축 VAE</td></tr>
+<tr><td>720p I2V 변형 (목록에서 <code>720p_i2v</code> 패턴으로 확인)</td><td>〃 · diffusion_models</td><td>diffusion_models</td><td>16.7 GB</td><td class="so">권장</td><td>8·14편. CFG 증류 변형도 함께 있음</td></tr>
+<tr><td><code>sigclip_vision_patch14_384.safetensors</code></td><td>〃 · split_files/clip_vision</td><td>clip_vision</td><td>~0.9 GB</td><td class="so">권장</td><td>I2V 입력 이미지 인코더</td></tr>
+<tr><td><code>hunyuanvideo1.5_1080p_sr_distilled_fp16.safetensors</code></td><td>〃 · diffusion_models</td><td>diffusion_models</td><td>16.7 GB</td><td>선택</td><td>12편 1080p 초해상도 단계. 함께 쓰는 잠재 업샘플러 파일은 목록에서 확인</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="prose">
+<h3>fetch 스크립트 — 계획 파일 하나로 받기·링크·기록</h3>
+<p>위 표를 손으로 하나씩 받으면 반드시 하나쯤 빠집니다. 계획 파일(JSON)에 적고 스크립트로 받습니다. 스크립트는 ① 커밋을 고정하고 ② 스테이징에 받고 ③ ComfyUI 폴더에 링크하고 ④ 매니페스트에 SHA-256·라이선스·짝을 기록합니다.</p>
+<pre><code>// /data/tools/plans/wan22.json  (LTX·Hunyuan도 같은 형식으로 ltx23.json, hy15.json)
+[
+ {"repo":"Comfy-Org/Wan_2.2_ComfyUI_Repackaged","file":"split_files/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors",
+  "type":"diffusion_models","family":"wan22","license":"Apache-2.0","pair":"wan2.2_vae.safetensors"},
+ {"repo":"Comfy-Org/Wan_2.2_ComfyUI_Repackaged","file":"split_files/vae/wan2.2_vae.safetensors",
+  "type":"vae","family":"wan22","license":"Apache-2.0"},
+ {"repo":"Comfy-Org/Wan_2.1_ComfyUI_repackaged","file":"split_files/text_encoders/umt5_xxl_fp16.safetensors",
+  "type":"text_encoders","family":"wan22","license":"Apache-2.0"}
+]</code></pre>
+<pre><code># /data/tools/fetch.py   사용: uv run --with "huggingface_hub[hf_xet]" fetch.py plans/wan22.json
+import json, sys, pathlib, datetime
+from huggingface_hub import HfApi, hf_hub_download
+STAGE, MODELS = pathlib.Path("/data/hf-stage"), pathlib.Path("/data/models")
+LOCK = MODELS / "models.lock.json"
+api = HfApi()
+lock = json.loads(LOCK.read_text()) if LOCK.exists() else {}
+for e in json.load(open(sys.argv[1])):
+    rev = e.get("revision") or api.model_info(e["repo"]).sha          # 커밋 고정
+    info = api.get_paths_info(e["repo"], [e["file"]], revision=rev, expand=True)[0]
+    src = pathlib.Path(hf_hub_download(e["repo"], e["file"], revision=rev,
+                                       local_dir=STAGE / e["repo"]))  # 이어받기 지원
+    dst = MODELS / e["type"] / src.name
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.is_symlink() or dst.exists(): dst.unlink()
+    dst.symlink_to(src)
+    lock[dst.name] = {"type": e["type"], "family": e.get("family"), "repo": e["repo"], "file": e["file"],
+        "revision": rev, "size": info.size, "sha256": info.lfs.sha256 if info.lfs else None,
+        "license": e.get("license"), "pair": e.get("pair"), "fetched": datetime.date.today().isoformat()}
+    LOCK.write_text(json.dumps(lock, indent=2, ensure_ascii=False))     # 파일마다 저장 — 중간에 끊겨도 기록 유지
+    print(f"OK  {info.size/1e9:6.2f} GB  {dst}")</code></pre>
+</div>
+</section>
+
+<!-- ===================== 6 ===================== -->
+<section id="s6">
+<div class="sec-head"><span class="sec-num">6장</span><h2>ComfyUI에 연결 — extra_model_paths.yaml</h2></div>
+<div class="prose">
+<p class="lead">3편에서 모델을 ComfyUI 밖 <code>/data/models</code>에 두기로 했습니다. ComfyUI에게 그 위치를 알려 주는 파일이 <code>extra_model_paths.yaml</code>입니다.</p>
+<pre><code># /data/comfy/extra_model_paths.yaml
+pgx:
+  base_path: /data/models/
+  is_default: true                 # 모델 다운로드 대화상자·Manager가 이 위치를 기본으로 쓰게 한다
+  checkpoints: checkpoints/
+  diffusion_models: |
+    diffusion_models/
+    unet/
+  text_encoders: |
+    text_encoders/
+    clip/
+  vae: vae/
+  loras: loras/
+  clip_vision: clip_vision/
+  upscale_models: upscale_models/
+  latent_upscale_models: latent_upscale_models/
+  controlnet: controlnet/</code></pre>
+<ul>
+<li><strong>경로 A(네이티브)</strong>: 이 파일을 <code>/data/comfy/ComfyUI/extra_model_paths.yaml</code>로 링크하거나, systemd 유닛 실행 줄에 <code>--extra-model-paths-config /data/comfy/extra_model_paths.yaml</code>을 추가합니다(3편 생성기의 "추가 플래그").</li>
+<li><strong>경로 B(컨테이너)</strong>: 3편 entrypoint가 이미 이 경로를 넘기고 있습니다. <code>/data</code> 전체가 같은 경로로 마운트되므로 심볼릭 링크도 그대로 풀립니다.</li>
+<li>한 키에 여러 폴더를 줄 때는 <code>|</code> 블록으로 줄마다 하나씩. 구 이름(<code>unet</code>, <code>clip</code>)도 함께 매핑해 두면 오래된 워크플로가 깨지지 않습니다.</li>
+</ul>
+
+<h3>연결 확인 — UI가 아니라 API로</h3>
+<pre><code>sudo systemctl restart comfyui
+curl -s 127.0.0.1:8188/models | python3 -m json.tool | head -30          # 인식된 모델 폴더 종류
+curl -s 127.0.0.1:8188/models/diffusion_models | python3 -m json.tool    # 그 폴더의 파일 목록
+curl -s 127.0.0.1:8188/models/text_encoders | python3 -m json.tool
+journalctl -u comfyui --since "2 min ago" | grep -i "extra"                # "Adding extra search path" 로그</code></pre>
+<p>파일을 새로 받은 뒤 UI 드롭다운에 안 보이면 서버 재시작 없이 브라우저에서 <kbd>R</kbd>(노드 정의 새로고침)를 누르면 됩니다. API에 없는데 디스크에는 있다면 yaml 경로·권한·깨진 링크 순서로 봅니다(11장).</p>
+</div>
+</section>
+
+<!-- ===================== 7 ===================== -->
+<section id="s7">
+<div class="sec-head"><span class="sec-num">7장</span><h2>무결성과 재현성 — 매니페스트로 관리한다</h2></div>
+<div class="prose">
+<p class="lead">"지난달 고객에게 납품한 영상, 같은 설정으로 다시 뽑아 주세요." 워크플로 JSON에는 파일명만 있습니다. 같은 이름의 파일이 그사이 업데이트됐다면 같은 영상은 나오지 않습니다. 매니페스트가 이 질문에 답합니다.</p>
+
+<h3>세 가지 위험과 대응</h3>
+</div>
+<div class="grid g3" style="margin:14px 0">
+  <div class="card r"><h4>손상</h4><p>다운로드 중단·디스크 오류로 파일이 깨짐. 증상은 로드 에러거나, 더 나쁘게는 조용히 이상한 출력. 대응: SHA-256 검증(아래 verify.py).</p></div>
+  <div class="card a"><h4>변경</h4><p>저장소 측에서 같은 파일명으로 가중치가 갱신됨(버그 수정·재양자화). 대응: 커밋(revision) 고정과 매니페스트 기록.</p></div>
+  <div class="card v"><h4>오염</h4><p>출처 불명 파일에 악성 코드(pickle)나 변조. 대응: safetensors·GGUF만, 출처 등급 1~3만(3장), 해시를 원 저장소 값과 대조.</p></div>
+</div>
+<div class="prose">
+<pre><code># /data/tools/verify.py   사용: python3 verify.py            (전체)   python3 verify.py gemma   (이름에 gemma 포함만)
+import hashlib, json, pathlib, sys, time
+LOCK = pathlib.Path("/data/models/models.lock.json"); MODELS = pathlib.Path("/data/models")
+lock = json.loads(LOCK.read_text()); flt = sys.argv[1] if len(sys.argv) &gt; 1 else ""
+bad = 0
+for name, e in lock.items():
+    if flt not in name: continue
+    p = MODELS / e["type"] / name
+    if not p.exists(): print(f"MISSING  {name}"); bad += 1; continue
+    if p.stat().st_size != e["size"]: print(f"SIZE     {name}"); bad += 1; continue
+    if not e.get("sha256"): print(f"NOHASH   {name}"); continue
+    h, t = hashlib.sha256(), time.time()
+    with open(p, "rb") as f:
+        while chunk := f.read(64 &lt;&lt; 20): h.update(chunk)
+    ok = h.hexdigest() == e["sha256"]; bad += (not ok)
+    print(f"{'OK      ' if ok else 'MISMATCH'} {name}  ({e['size']/1e9:.1f} GB, {time.time()-t:.0f}s)")
+sys.exit(1 if bad else 0)</code></pre>
+<p>Hugging Face는 대용량 파일마다 SHA-256을 메타데이터로 제공하고(fetch.py가 그 값을 기록), verify.py는 실제 파일을 다시 해시해 대조합니다. hf CLI에도 <code>hf cache verify</code>(로컬 디렉터리 지정 가능)가 있지만, 링크된 ComfyUI 폴더 기준으로 매니페스트와 함께 보려면 verify.py가 편합니다. 20코어 Arm에서 SHA-256은 대략 초당 1GB 안팎이라 전체 검증은 수 분이 걸립니다. 다운로드 직후 한 번, 그리고 디스크 이상이 의심될 때 돌립니다.</p>
+
+<h3>매니페스트 한 항목</h3>
+<pre><code>"wan2.2_t2v_high_noise_14B_fp16.safetensors": {
+  "type": "diffusion_models", "family": "wan22",
+  "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+  "file": "split_files/diffusion_models/wan2.2_t2v_high_noise_14B_fp16.safetensors",
+  "revision": "(40자 커밋 SHA)", "size": 28577...,
+  "sha256": "(64자 해시)", "license": "Apache-2.0",
+  "pair": "wan2.2_t2v_low_noise_14B_fp16.safetensors + wan_2.1_vae.safetensors + umt5_xxl_fp16.safetensors",
+  "fetched": "2026-10-17"
+}</code></pre>
+<div class="callout tip"><b>무엇을 백업하는가</b>
+<p>공개 가중치는 백업하지 않습니다 — 매니페스트의 저장소·커밋으로 언제든 다시 받을 수 있습니다. 백업 대상은 <strong>매니페스트, 워크플로 JSON, 직접 학습한 LoRA(17편), 랩 일지</strong>입니다. 이 넷을 <code>/data/lab</code> git 저장소에 두고 커밋하면 "이 영상은 어떤 가중치·어떤 워크플로로 만들었나"에 항상 답할 수 있습니다. 공개 저장소가 사라지는 경우를 대비해야 하는 고객(폐쇄망·장기 보존 요건)이라면 그때만 외장 디스크에 가중치 사본을 둡니다.</p></div>
+</div>
+</section>
+
+<!-- ===================== 8 ===================== -->
+<section id="s8">
+<div class="sec-head"><span class="sec-num">8장</span><h2>디스크 설계 — 상주·보관·삭제</h2></div>
+<div class="prose">
+<p class="lead">맨 위 디스크 플래너로 감을 잡았다면, 이제 운영 규칙을 정합니다. 모델은 빨리 쌓이고, 출력 영상과 학습 데이터셋은 더 빨리 쌓입니다.</p>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>계층</th><th>위치</th><th>무엇을</th><th>규칙</th></tr></thead>
+<tbody>
+<tr><td><strong>상주</strong></td><td>내장 NVMe <code>/data/hf-stage</code> + 링크</td><td>지금 쓰는 계열의 bf16 세트, 자주 쓰는 fp8·LoRA</td><td>최근 30일 안에 쓴 것</td></tr>
+<tr><td><strong>보관</strong></td><td>USB4 외장 NVMe (2편 6장)</td><td>당분간 안 쓰는 변형, 이전 버전, 납품 영상 원본</td><td>매니페스트에서 위치를 "external"로 표시. 링크는 지움</td></tr>
+<tr><td><strong>삭제</strong></td><td>—</td><td>원 저장소에서 언제든 다시 받을 수 있고 90일간 안 쓴 것</td><td>매니페스트 항목은 남긴다(다시 받을 정보)</td></tr>
+<tr><td><strong>캐시</strong></td><td><code>/data/cache</code> (hf·xet·triton·inductor)</td><td>다운로드 청크, 컴파일 결과</td><td>월 1회 크기 확인, 커지면 정리</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<pre><code># 무엇이 공간을 먹는가
+du -sh /data/hf-stage/* /data/outputs /data/cache/* 2&gt;/dev/null | sort -h | tail -15
+find /data/models -xtype l                    # 대상이 사라진 깨진 링크 찾기
+hf cache ls                                   # HF_HOME/hub 캐시 (local-dir를 썼다면 거의 비어 있어야 정상)
+hf cache prune                                # 미완성 다운로드·떨어진 리비전 정리
+du -sh /data/cache/hf/xet                     # Xet 청크 캐시 — 다운로드가 끝났다면 지워도 된다
+# rm -rf /data/cache/hf/xet/*                 # (확인 후) 정리. 다음 다운로드 때 다시 채워짐</code></pre>
+
+<h3>로드 시간도 디스크 설계의 일부</h3>
+<p>2편 실습의 NVMe 순차 읽기(3~6GB/s)로 계산하면 Wan 14B 두 전문가(57GB)를 처음 로드하는 데 10~20초입니다. 외장 USB4 디스크(약 2GB/s 안팎)에 두면 30초 이상이 됩니다. <code>--highvram</code>으로 한 번 올린 모델은 메모리에 남으므로(3편) 첫 로드만의 비용이지만, 여러 계열을 번갈아 쓰는 날에는 이 시간이 반복됩니다. 그래서 "오늘 쓸 계열은 내장 디스크"가 규칙입니다.</p>
+
+<div class="callout"><b>메모리 상주 계획 (128GB 기준)</b>
+<p>bf16 기준 동시에 올릴 수 있는 조합의 감각: Wan 14B 세트(전문가 2 + umT5 + VAE ≈ 69GB)와 HunyuanVideo 1.5 세트(≈ 36GB)는 함께 상주 가능합니다. 여기에 LTX-2.3 세트(체크포인트 44 + Gemma 24 ≈ 68GB)까지는 들어가지 않으므로 ComfyUI가 앞의 모델을 내리고 올립니다. 세 계열을 자주 오간다면 Wan을 fp8_scaled로 상주시키는 것이 4편 6장에서 말한 "가중치만 FP8"의 정당한 용도입니다.</p></div>
+</div>
+</section>
+
+<!-- ===================== 9 ===================== -->
+<section id="s9">
+<div class="sec-head"><span class="sec-num">9장</span><h2>모델 선택 매트릭스 — 작업별 파일 조합</h2></div>
+<div class="prose"><p class="lead">1편 4장의 "어떤 모델부터 쓸까"를 파일 수준으로 내린 표입니다. 7편 이후 각 워크플로가 이 행 중 하나에서 출발합니다. 이 표를 랩 일지에 복사해 두고, 편이 진행될 때마다 실측 시간과 메모를 덧붙입니다.</p></div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>작업</th><th>DiT / 체크포인트</th><th>텍스트 인코더</th><th>VAE·보조</th><th>정밀도</th><th>편</th></tr></thead>
+<tbody>
+<tr><td>설치 확인·프롬프트 탐색</td><td>wan2.2_ti2v_5B_fp16</td><td>umt5_xxl_fp16</td><td>wan2.2_vae</td><td>bf16</td><td>5·7</td></tr>
+<tr><td>T2V 고품질 최종본</td><td>wan2.2_t2v_high/low_noise_14B_fp16</td><td>umt5_xxl_fp16</td><td>wan_2.1_vae</td><td>bf16 (속도 필요 시 fp8_scaled + fast)</td><td>7</td></tr>
+<tr><td>제품·사진 → 영상 (I2V)</td><td>wan2.2_i2v_high/low_noise_14B_fp16</td><td>umt5_xxl_fp16</td><td>wan_2.1_vae</td><td>bf16</td><td>8</td></tr>
+<tr><td>오디오 포함·4K·빠른 변형</td><td>ltx-2.3-22b-dev (+ distilled LoRA) 또는 distilled-1.1</td><td>gemma_3_12B_it</td><td>체크포인트 내장 VAE + spatial-upscaler-x2</td><td>bf16</td><td>9</td></tr>
+<tr><td>인물·얼굴 중심</td><td>hunyuanvideo1.5_720p_t2v / i2v</td><td>qwen_2.5_vl_7b + byt5_small_glyphxl</td><td>hunyuanvideo15_vae (+ sigclip I2V)</td><td>bf16</td><td>14</td></tr>
+<tr><td>1080p 초해상도 마무리</td><td>hunyuanvideo1.5_1080p_sr_distilled</td><td>(위와 동일)</td><td>잠재 업샘플러</td><td>bf16</td><td>12</td></tr>
+<tr><td>제어 기반 (깊이·포즈)</td><td>wan2.2_fun_vace / fun_control 계열 (15편에서 받음)</td><td>umt5_xxl_fp16</td><td>wan_2.1_vae</td><td>bf16</td><td>15</td></tr>
+<tr><td>LoRA 학습 베이스</td><td>학습 대상 DiT의 <strong>bf16 원본만</strong></td><td>해당 인코더</td><td>해당 VAE</td><td>bf16 필수</td><td>17</td></tr>
+<tr><td>대량 배치·합성 데이터</td><td>wan2.2_ti2v_5B_fp16 또는 ltx-2.3 distilled</td><td>각 인코더</td><td>각 VAE</td><td>bf16 / fp8 실험</td><td>19</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<div class="callout tip"><b>매트릭스 운영 규칙</b>
+<p>새 파일을 받을 때는 이 표의 어느 행을 위한 것인지 먼저 정합니다. 어느 행에도 해당하지 않으면 받지 않습니다. 이 규칙 하나가 디스크와 혼란을 함께 줄입니다.</p></div>
+</div>
+</section>
+
+<!-- ===================== 10 ===================== -->
+<section id="s10">
+<div class="sec-head"><span class="sec-num">10장</span><h2>실습 — 목록 확인부터 첫 영상까지</h2></div>
+<div class="prose"><p class="lead">다운로드가 오래 걸리므로 순서가 중요합니다. 가장 작은 세트(Wan 2.2 5B, 약 23GB)로 전 과정을 먼저 끝까지 통과시키고, 나머지는 밤새 받습니다. 이 실습의 끝에서 PGX의 첫 AI 영상이 나옵니다.</p></div>
+
+<div class="step"><div class="n">1</div><div><h4>도구와 디렉터리</h4>
+<pre><code>uv tool install "huggingface_hub[hf_xet]" &amp;&amp; hf auth login
+mkdir -p /data/tools/plans /data/hf-stage /data/lab/repo-lists
+cd /data/lab &amp;&amp; git init -q &amp;&amp; echo "# PGX 비디오 랩" &gt; README.md
+# 2·5·7장의 inspect_st.py · list_repo.py · fetch.py · verify.py 를 /data/tools 에 저장
+grep -q HF_HOME ~/.bashrc || printf 'export HF_HOME=/data/cache/hf\nexport HF_XET_HIGH_PERFORMANCE=1\n' &gt;&gt; ~/.bashrc
+source ~/.bashrc</code></pre></div></div>
+
+<div class="step"><div class="n">2</div><div><h4>저장소 목록을 먼저 뜬다</h4>
+<pre><code>cd /data/tools
+R="uv run --with huggingface_hub[hf_xet] list_repo.py"
+$R Comfy-Org/Wan_2.2_ComfyUI_Repackaged split_files    &gt; /data/lab/repo-lists/wan22.txt
+$R Comfy-Org/Wan_2.1_ComfyUI_repackaged split_files/text_encoders &gt; /data/lab/repo-lists/wan21-te.txt
+$R Lightricks/LTX-2.3                                  &gt; /data/lab/repo-lists/ltx23.txt
+$R Comfy-Org/ltx-2 split_files/text_encoders           &gt; /data/lab/repo-lists/ltx2-te.txt
+$R Comfy-Org/HunyuanVideo_1.5_repackaged split_files   &gt; /data/lab/repo-lists/hy15.txt
+grep -E "ti2v|t2v_.*14B_fp16|_vae|umt5_xxl_fp16" /data/lab/repo-lists/wan22.txt /data/lab/repo-lists/wan21-te.txt</code></pre>
+<p>5장 표의 "목록에서 확인" 항목(LTX distilled LoRA, Hunyuan I2V·SR 업샘플러 파일명)을 이 목록에서 찾아 계획 파일에 정확히 적습니다. 목록 파일은 git에 커밋합니다 — "그 시점 저장소에 무엇이 있었나"의 기록입니다.</p></div></div>
+
+<div class="step"><div class="n">3</div><div><h4>첫 세트 받기 — Wan 2.2 5B (약 23GB)</h4>
+<pre><code># 5장 wan22.json 예시 3항목 그대로 plans/wan22-5b.json 으로 저장
+cd /data/tools
+uv run --with "huggingface_hub[hf_xet]" fetch.py plans/wan22-5b.json
+python3 verify.py wan2.2_ti2v ; python3 verify.py umt5 ; python3 verify.py wan2.2_vae
+python3 inspect_st.py /data/models/diffusion_models/wan2.2_ti2v_5B_fp16.safetensors</code></pre>
+<p>inspect 결과 총 파라미터가 약 5B, dtype 대부분 F16인지 확인합니다. 받는 동안 다른 터미널에서 <code>du -sh /data/hf-stage</code>를 보면 진행이 보입니다. 10GbE와 Xet 고성능 모드면 회선이 허락하는 만큼 나옵니다.</p></div></div>
+
+<div class="step"><div class="n">4</div><div><h4>ComfyUI에 연결</h4>
+<p>6장의 yaml을 저장하고, 경로 A라면 systemd 유닛에 <code>--extra-model-paths-config</code>를 추가한 뒤 재시작, API로 확인합니다.</p>
+<pre><code>curl -s 127.0.0.1:8188/models/diffusion_models ; echo
+curl -s 127.0.0.1:8188/models/vae ; echo
+curl -s 127.0.0.1:8188/models/text_encoders ; echo
+# 세 목록에 방금 받은 파일명이 보이면 성공</code></pre></div></div>
+
+<div class="step"><div class="n">5</div><div><h4>첫 영상 — Wan 2.2 5B 템플릿 스모크 테스트</h4>
+<ol>
+<li>UI에서 Workflow → Browse Templates → Video → <strong>Wan 2.2 5B (Text/Image to Video)</strong> 템플릿을 엽니다.</li>
+<li>평평한 폴더 구조 덕분에 모델 로더 세 개가 파일을 바로 찾아야 합니다. "모델 없음" 대화상자가 뜨면 다운로드를 누르지 말고 로더 드롭다운에서 직접 고르세요(11장).</li>
+<li>첫 실행이니 길이를 줄입니다: 해상도는 템플릿 기본(1280×704 근처)을 두고, <strong>length를 33프레임</strong>으로. 시드는 <code>fixed</code>로.</li>
+<li>프롬프트 예: <em>"A paper boat drifting down a rain-soaked city gutter at dusk, neon reflections on the water, slow tracking shot, shallow depth of field."</em></li>
+<li>Run. 다른 터미널에서 <code>journalctl -u comfyui -f</code>와 <code>watch -n2 free -h</code>를 띄워 둡니다.</li>
+</ol>
+<p>기록할 것: 모델 첫 로드 시간(로그의 로드 메시지 사이 간격), 스텝당 시간(진행 바의 s/it), 전체 "Prompt executed in", 피크 메모리, 출력 파일 크기. 4편의 SageAttention이 켜져 있다면 폴백 에러 0회도 다시 확인합니다. 결과물이 흐리거나 격자 무늬라면 VAE가 <code>wan2.2_vae</code>인지부터 봅니다. 화질·설정 해석은 7편의 본론입니다 — 오늘은 "모델 관리 체계가 끝까지 동작한다"가 목표입니다.</p></div></div>
+
+<div class="step"><div class="n">6</div><div><h4>나머지 세트 — 밤새 받기</h4>
+<pre><code># plans/wan22-14b.json · plans/ltx23.json · plans/hy15.json 작성 (5장 표의 필수 + 권장)
+tmux new -s fetch
+cd /data/tools
+for p in wan22-14b ltx23 hy15; do
+  uv run --with "huggingface_hub[hf_xet]" fetch.py plans/$p.json || echo "FAIL $p"
+done 2&gt;&amp;1 | tee /data/lab/fetch-$(date +%Y%m%d).log
+# Ctrl+B, D 로 빠져나와도 계속 받는다. 다음 날: tmux attach -t fetch
+
+# 아침에
+python3 verify.py | tee /data/lab/verify-$(date +%Y%m%d).log
+python3 inspect_st.py /data/models/checkpoints/ltx-2.3-22b-dev.safetensors | head -8
+python3 inspect_st.py /data/models/text_encoders/qwen_2.5_vl_7b.safetensors | head -5</code></pre>
+<p>LTX 체크포인트의 inspect 결과에서 텐서 이름 접두사가 여러 종류(DiT·VAE·오디오)로 나뉘는 것, 총 파라미터가 22B를 넘는 것을 확인합니다. 통합 체크포인트라는 말의 의미가 눈에 보입니다.</p></div></div>
+
+<div class="step"><div class="n">7</div><div><h4>기록 커밋</h4>
+<pre><code>cp /data/models/models.lock.json /data/lab/
+cp -r /data/tools /data/lab/tools
+cd /data/lab &amp;&amp; git add -A &amp;&amp; git commit -qm "5편: 모델 세트 v1 (wan22 5B/14B, ltx23, hy15)" &amp;&amp; git log --oneline | head -3</code></pre></div></div>
+
+<div class="prose"><h3>랩 일지</h3></div>
+<div class="tbl-wrap">
+<table class="journal" id="journal">
+<thead><tr><th>항목</th><th>값</th><th>메모</th></tr></thead>
+<tbody>
+<tr><td>다운로드 속도 (실측 MB/s)</td><td><input data-k="dl"></td><td><input data-k="dl_n" placeholder="회선·시간대"></td></tr>
+<tr><td>모델 세트 총 용량 (du)</td><td><input data-k="size"></td><td><input data-k="size_n"></td></tr>
+<tr><td>verify.py 결과 (OK / 문제)</td><td><input data-k="verify"></td><td><input data-k="verify_n"></td></tr>
+<tr><td>Wan 5B 첫 로드 시간 (s)</td><td><input data-k="load5"></td><td><input data-k="load5_n"></td></tr>
+<tr><td>Wan 5B 33f: s/it · 전체 시간 · 피크 메모리</td><td><input data-k="run5" placeholder="예: 6.1 s/it · 190 s · 41 GB"></td><td><input data-k="run5_n" placeholder="Sage 켜짐 여부"></td></tr>
+<tr><td>첫 영상 파일 · 시드 · 프롬프트</td><td><input data-k="first"></td><td><input data-k="first_n"></td></tr>
+<tr><td>Wan 14B 세트 첫 로드 시간 (s)</td><td><input data-k="load14"></td><td><input data-k="load14_n"></td></tr>
+<tr><td>매니페스트 커밋 해시</td><td><input data-k="git"></td><td><input data-k="git_n"></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<!-- ===================== 11 ===================== -->
+<section id="s11">
+<div class="sec-head"><span class="sec-num">11장</span><h2>트러블슈팅 — 모델 관리에서 만나는 10가지</h2></div>
+<details class="ts"><summary><code>401 Unauthorized</code> / <code>403 ... gated repo</code></summary><div class="bd">토큰이 없거나, 그 저장소의 이용 약관에 동의하지 않았습니다. 브라우저로 저장소 페이지에 가서 동의 버튼을 누르고(예: Google Gemma 원 저장소), <code>hf auth whoami</code>로 로그인 계정을 확인합니다. Fine-grained 토큰이라면 "gated repo 읽기" 권한이 켜져 있어야 합니다.</div></details>
+<details class="ts"><summary><code>Error while deserializing header</code> / <code>HeaderTooLarge</code> / 파일 크기가 1KB 남짓</summary><div class="bd">실제 가중치가 아니라 LFS 포인터 파일(작은 텍스트)이거나, 다운로드가 중간에 끊긴 파일입니다. <code>ls -l</code>로 크기 확인, <code>python3 verify.py 파일명</code>으로 SIZE/MISMATCH 확인 후 fetch를 다시 돌립니다(이어받기). <code>git clone</code>으로 받은 저장소에서 자주 생깁니다 — 그래서 이 랩은 git을 쓰지 않습니다.</div></details>
+<details class="ts"><summary>템플릿을 열 때마다 "Missing models" 대화상자가 뜨고 다운로드하라고 한다</summary><div class="bd">템플릿이 기대하는 파일명·폴더와 다릅니다. ① 하위 폴더에 두었거나 ② 다른 정밀도(fp16 대신 fp8) 파일을 갖고 있는 경우. <strong>다운로드를 누르면 같은 수십 GB를 또 받습니다.</strong> 대화상자를 닫고 로더 드롭다운에서 가진 파일을 고른 뒤, 워크플로를 내 이름으로 저장(<code>/data/comfy/user</code>)해 다음부터는 그걸 엽니다.</div></details>
+<details class="ts"><summary>디스크에 있는데 드롭다운·API 목록에 안 보인다</summary><div class="bd">순서대로: ① 브라우저에서 <kbd>R</kbd> ② <code>/models/폴더</code> API 확인 ③ yaml 경로 오타·들여쓰기(YAML은 탭 금지) ④ 시작 로그의 "Adding extra search path" ⑤ <code>find /data/models -xtype l</code>로 깨진 링크 ⑥ 서비스 사용자에게 읽기 권한이 있는지.</div></details>
+<details class="ts"><summary>LTX 체크포인트를 Load Diffusion Model로 열었더니 에러 / 출력이 이상하다</summary><div class="bd">LTX-2.3 공식 파일은 통합 체크포인트라 <code>checkpoints/</code>에 두고 Load Checkpoint 계열로 엽니다. 분리된 파일(Kijai 변형 등)을 쓰는 워크플로와 섞으면 이런 일이 생깁니다. 워크플로가 어느 쪽을 기대하는지 로더 노드 종류로 판단합니다.</div></details>
+<details class="ts"><summary>영상 전체에 색 번짐·격자·채도 이상</summary><div class="bd">VAE 짝이 틀렸습니다(1장 경고). Wan 5B ↔ wan2.2_vae, Wan 14B ↔ wan_2.1_vae, Hunyuan ↔ hunyuanvideo15_vae. 매니페스트의 <code>pair</code> 필드와 대조합니다.</div></details>
+<details class="ts"><summary>다운로드가 몇 % 에서 멈추거나 매우 느리다</summary><div class="bd">Ctrl+C 후 같은 명령을 다시 실행하면 이어받습니다(<code>--local-dir</code> 안의 <code>.cache/huggingface</code>에 진행 정보). 회사망 프록시라면 <code>HTTPS_PROXY</code> 설정, 그래도 느리면 <code>HF_XET_HIGH_PERFORMANCE</code>를 끄고 비교해 봅니다(공유 회선에서 너무 공격적이면 오히려 느려질 수 있음).</div></details>
+<details class="ts"><summary>다운로드 중 디스크가 가득 찼다 / <code>.incomplete</code> 파일이 남아 있다</summary><div class="bd">8장의 <code>du</code>로 범인을 찾습니다. 흔한 범인: Xet 청크 캐시, 과거 <code>--local-dir</code> 없이 받은 hub 캐시(<code>hf cache ls</code> · <code>hf cache prune</code>), 출력 영상. 정리 후 fetch를 다시 돌리면 미완성 파일부터 이어받습니다.</div></details>
+<details class="ts"><summary>스테이징 폴더를 옮겼더니 모델이 전부 사라졌다</summary><div class="bd">심볼릭 링크는 대상 경로를 문자열로 기억합니다. <code>/data/hf-stage</code>를 옮겼다면 fetch.py를 같은 계획 파일로 다시 돌리면 링크가 새 위치로 다시 만들어집니다(이미 받은 파일은 건너뜀). 처음부터 경로를 옮기지 않는 것이 최선입니다.</div></details>
+<details class="ts"><summary>컨테이너(경로 B)에서만 모델이 안 보인다</summary><div class="bd">링크 대상이 컨테이너 안에서 같은 경로로 존재해야 합니다. compose의 볼륨이 <code>/data:/data</code>로 <strong>같은 경로</strong>에 마운트되었는지 확인합니다. <code>/data/models</code>만 마운트하면 링크가 <code>/data/hf-stage</code>를 가리켜 깨집니다.</div></details>
+</section>
+
+<!-- ===================== 12 ===================== -->
+<section id="s12">
+<div class="sec-head"><span class="sec-num">12장</span><h2>용어 사전 (5편 추가분)</h2></div>
+<input class="gloss-search" id="glossSearch" type="search" placeholder="용어 검색 (예: Xet, revision, 통합 체크포인트)" aria-label="용어 검색">
+<div class="gloss" id="gloss"></div>
+</section>
+
+<!-- ===================== 13 ===================== -->
+<section id="s13">
+<div class="sec-head"><span class="sec-num">13장</span><h2>자가 점검 퀴즈</h2></div>
+<div class="prose"><p class="lead">10문항. 8개 이상이면 6편(노드 사고방식)으로 갑니다.</p></div>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<!-- ===================== 14 ===================== -->
+<section id="s14">
+<div class="sec-head"><span class="sec-num">14장</span><h2>과제 — 6편 전에</h2></div>
+<div class="prose">
+<div class="task"><h4>과제 1 · 계획 파일 3종 완성</h4>
+<p>5장 표의 필수·권장 파일을 모두 담은 <code>wan22-14b.json</code>, <code>ltx23.json</code>, <code>hy15.json</code>을 완성하고(목록 스크립트로 확인한 정확한 파일명·라이선스·짝), 받은 뒤 verify.py 전부 OK를 확인합니다. 계획 파일과 매니페스트를 git에 커밋합니다.</p></div>
+<div class="task"><h4>과제 2 · 매니페스트로 "재현 질문"에 답하기</h4>
+<p>5편 실습 5의 첫 영상에 대해 다음을 매니페스트와 워크플로만 보고 적습니다: 사용한 DiT·VAE·인코더 파일, 각각의 저장소·커밋·SHA-256 앞 12자리, 라이선스. 그리고 "이 영상을 고객 광고에 써도 되는가"를 세 계열 라이선스(3장)에 비추어 한 문단으로 판단합니다. 22편 라이선스 체크리스트의 초안이 됩니다.</p></div>
+<div class="task"><h4>과제 3 · 폐쇄망 반입 시나리오</h4>
+<p>1편 6장의 "금융·공공 망분리 고객" 사례를 가정합니다. 인터넷이 되는 준비 머신에서 모델 세트를 받아 외장 NVMe로 PGX에 반입하는 절차를 한 쪽으로 씁니다: 준비 머신에서 fetch → verify → 외장 디스크로 복사 → PGX에서 hf-stage로 복원 → 링크 재생성 → verify 재실행. 매니페스트의 SHA-256이 "반입 전후 동일"을 증명하는 근거가 된다는 점을 포함하세요. (fetch.py를 "이미 있는 파일이면 링크와 기록만" 하는 오프라인 모드로 고쳐 보는 것은 도전 과제)</p></div>
+
+<div class="next"><h3>다음 편 예고 · 6편 노드 사고방식</h3>
+<p style="margin:0">오늘 돌린 Wan 5B 템플릿을 해부합니다. 노드·소켓·연결의 타입(MODEL·CLIP·VAE·CONDITIONING·LATENT·IMAGE), 실행 순서와 캐시, 그룹·서브그래프로 정리하기, 워크플로 JSON(UI 포맷 vs API 포맷)의 구조를 익히고, 템플릿을 내 랩 표준 워크플로로 개조해 저장합니다. 19편 API 자동화의 기초가 여기서 놓입니다.</p></div>
+</div>
+</section>
+
+<footer>
+<div>PGX × ComfyUI 고화질 동영상 생성 실습 가이드 · 5편 / 22편 · 2026년 10월 기준. 저장소 이름·파일명·크기·라이선스는 바뀔 수 있습니다. 받기 전 목록 스크립트로, 라이선스는 원 제작사 저장소에서 확인하세요.</div>
+</footer>
+</main>
+
+<script>
+/* ---------- theme ---------- */
+(function(){
+  const root=document.documentElement, btn=document.getElementById('themeBtn');
+  let t='dark'; try{t=localStorage.getItem('pgx-theme')||'dark'}catch(e){}
+  apply(t);
+  btn.addEventListener('click',()=>{t=(t==='dark')?'light':'dark'; apply(t); try{localStorage.setItem('pgx-theme',t)}catch(e){}});
+  function apply(v){root.setAttribute('data-theme',v); btn.textContent=(v==='dark')?'☾ 다크':'☀ 라이트';}
+})();
+/* ---------- progress + nav ---------- */
+(function(){
+  const bar=document.getElementById('progress'), links=[...document.querySelectorAll('#topnav a')];
+  const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+  function upd(){const h=document.documentElement; bar.style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%';
+    let cur=0; secs.forEach((s,i)=>{if(s&&s.getBoundingClientRect().top<140)cur=i}); links.forEach((a,i)=>a.classList.toggle('on',i===cur));}
+  addEventListener('scroll',upd,{passive:true}); upd();
+})();
+/* ---------- disk planner ---------- */
+(function(){
+  const G=[
+   ['Wan 2.2',[['TI2V-5B fp16 + wan2.2_vae',11.4,'r'],['T2V 14B fp16 (high+low) + wan_2.1_vae',57.5,'r'],['umt5_xxl fp16',11.4,'r'],['I2V 14B fp16 (high+low)',57.2,'c'],['T2V 14B fp8_scaled (high+low)',28.6,'o'],['umt5_xxl fp8_scaled',6.7,'o'],['lightx2v 4스텝 LoRA ×4',2.4,'o']]],
+   ['LTX-2.3',[['22B dev 체크포인트',44,'r'],['distilled LoRA + spatial upscaler x2',8.1,'r'],['Gemma 3 12B bf16',24,'r'],['22B distilled-1.1 체크포인트',44,'c'],['22B dev fp8',27,'o']]],
+   ['HunyuanVideo 1.5',[['720p T2V fp16',16.7,'r'],['Qwen2.5-VL 7B bf16 + byT5',17.0,'r'],['VAE',2.5,'r'],['720p I2V fp16 + SigCLIP',17.6,'c'],['1080p SR distilled',16.7,'o'],['Qwen2.5-VL fp8_scaled',9.4,'o']]]
+  ];
+  const tag={r:'<span class="trust t1">필수</span>',c:'<span class="trust t2">권장</span>',o:'<span class="trust t3">선택</span>'};
+  const box=document.getElementById('planGroups');
+  box.innerHTML=G.map(([g,items],gi)=>'<div class="grp"><h5>'+g+'</h5>'+items.map(([n,s,k],ii)=>'<label class="it"><input type="checkbox" data-s="'+s+'" '+(k!=='o'?'checked':'')+'> '+tag[k]+' '+n+'<span class="sz">'+s.toFixed(1)+' GB</span></label>').join('')+'</div>').join('');
+  const el=id=>document.getElementById(id);
+  function upd(){let sum=0; box.querySelectorAll('input:checked').forEach(c=>sum+=+c.dataset.s);
+    const usable=+el('plDisk').value*0.93-60, free=usable-(+el('plReserve').value||0)-sum;
+    el('plSum').textContent=sum.toFixed(0)+' GB'; el('plFree').textContent=(free<0?'부족 ':'')+Math.abs(free).toFixed(0)+' GB';
+    el('plFree').style.color=free<0?'var(--rose)':''; const pct=Math.min(100,(sum+(+el('plReserve').value||0))/usable*100);
+    const b=el('plBar'); b.style.width=pct+'%'; b.style.background=pct>90?'linear-gradient(90deg,var(--amber),var(--rose))':'';}
+  box.addEventListener('change',upd); ['plDisk','plReserve'].forEach(id=>{el(id).addEventListener('input',upd); el(id).addEventListener('change',upd);}); upd();
+})();
+/* ---------- glossary ---------- */
+const GLOSS=[
+['DiT 가중치 / 확산 모델 본체','디노이징을 수행하는 트랜스포머 가중치 파일. ComfyUI의 diffusion_models(구 unet) 폴더.','1장'],
+['통합 체크포인트 (all-in-one checkpoint)','DiT·VAE(·텍스트 인코더·오디오 VAE)를 한 파일에 담은 배포 형태. checkpoints 폴더, Load Checkpoint로 연다. LTX-2.3 공식 배포 방식.','1·5장'],
+['split files (분리 파일)','구성 요소별로 safetensors를 나눈 배포 형태. Comfy-Org 재포장 저장소의 split_files/ 폴더.','2·5장'],
+['clip_vision','I2V에서 입력 이미지를 이해하는 비전 인코더 가중치 폴더. SigCLIP·CLIP-H 등.','1장'],
+['latent_upscale_models','잠재 공간에서 해상도를 키우는 모델 폴더. LTX 2단계·Hunyuan SR에서 사용.','1장'],
+['VAE 짝 (VAE pairing)','각 DiT가 학습된 잠재 공간과 같은 VAE를 써야 한다는 제약. 틀리면 에러 없이 화질이 망가진다.','1장'],
+['safetensors','헤더(JSON) + 원시 텐서 바이트로 된 안전한 가중치 포맷. 코드 실행 불가, mmap 로드 가능.','2장'],
+['pickle (.ckpt · .pt · .bin)','파이썬 객체 직렬화 포맷. 로드할 때 임의 코드가 실행될 수 있어 출처 불명 파일은 위험하다.','2장'],
+['Diffusers 레이아웃','Hugging Face Diffusers 라이브러리용 폴더 구조(transformer/·vae/·text_encoder/ + 설정 JSON + 샤드). ComfyUI는 주로 single-file을 쓴다.','2장'],
+['재포장 (repackaged)','원 제작사 가중치를 ComfyUI용 single-file로 다시 묶은 것. Comfy-Org 조직이 공식 템플릿용으로 배포.','2·3장'],
+['GGUF','llama.cpp 계열 양자화 파일 포맷. Q8_0·Q6_K·Q4_K_M 등. 메모리 절약용이며 PGX 비디오에서는 대개 이득이 없다.','2장'],
+['F8_E4M3 / BF16 / F16 / F32','safetensors 헤더의 dtype 표기. fp8_scaled 파일은 대부분 F8_E4M3에 일부 F32·BF16이 섞여 있다.','2장'],
+['Xet','Hugging Face의 청크 기반 대용량 파일 저장·전송 방식. 중복 제거와 이어받기를 지원. hf_xet 패키지로 사용.','4장'],
+['hf CLI','huggingface_hub에 포함된 명령줄 도구. hf auth login, hf download, hf cache ls·prune·verify 등.','4장'],
+['--local-dir','hf download의 저장 위치 지정 옵션. 지정하지 않으면 HF_HOME/hub 캐시에 저장되어 복사 시 중복이 생긴다.','4장'],
+['revision (커밋 고정)','저장소의 특정 커밋 SHA를 지정해 받는 것. 같은 파일명이 갱신되어도 같은 가중치를 보장한다.','4·7장'],
+['gated repo','이용 약관 동의 후에만 받을 수 있는 저장소. 브라우저에서 동의한 계정의 토큰이 필요하다.','4·11장'],
+['HF_HOME','Hugging Face 토큰·캐시·Xet 청크의 기본 위치를 정하는 환경 변수. 이 랩은 /data/cache/hf.','4장'],
+['스테이징 + 심볼릭 링크','실제 파일은 저장소 구조 그대로 한곳에 두고, ComfyUI 폴더에는 링크만 두는 배치. 중복 없이 정리·재연결이 쉽다.','4·5장'],
+['extra_model_paths.yaml','ComfyUI에 추가 모델 경로를 알려 주는 설정 파일. base_path·is_default·폴더 종류별 경로.','6장'],
+['is_default','extra_model_paths.yaml의 키. 그 경로를 모델 다운로드 기본 위치로 삼게 한다.','6장'],
+['/models API','ComfyUI의 모델 목록 엔드포인트. /models는 폴더 종류, /models/{종류}는 파일 목록.','6장'],
+['SHA-256','파일 내용으로 계산한 256비트 해시. 한 비트만 달라도 값이 완전히 바뀐다. 무결성 검증의 기준.','7장'],
+['LFS 포인터 파일','Git LFS가 실제 파일 대신 저장소에 두는 작은 텍스트(해시·크기). git clone만 하면 이것이 모델 파일 자리에 남을 수 있다.','11장'],
+['모델 매니페스트 (lock 파일)','파일별 출처 저장소·커밋·크기·SHA-256·라이선스·짝을 기록한 JSON. 재현성과 감사의 근거.','7장'],
+['공급망 보안 (supply chain)','외부에서 들여온 구성 요소(모델·패키지)의 출처와 무결성을 관리하는 것. 출처 등급·해시 대조·포맷 제한.','3·7장'],
+['Tencent Hunyuan Community License','HunyuanVideo 1.5의 라이선스. 상업 이용을 대체로 허용하나 지역 제한·이용 정책이 붙은 커스텀 라이선스.','3장'],
+['LTX-2 Community License','LTX-2 계열 라이선스. 일정 연매출 이하 무료, 초과 시 별도 계약.','3장'],
+['tmux','터미널 세션을 서버에 유지하는 도구. SSH가 끊겨도 밤샘 다운로드가 계속된다.','10장']
+];
+(function(){
+  const box=document.getElementById('gloss'), inp=document.getElementById('glossSearch');
+  function render(q){q=(q||'').trim().toLowerCase(); box.innerHTML=GLOSS.filter(g=>!q||(g[0]+g[1]).toLowerCase().includes(q)).map(g=>'<div class="gl"><b>'+g[0]+'</b><span>'+g[1]+'</span><i>→ '+g[2]+'</i></div>').join('')||'<div class="gl"><span>일치하는 용어가 없습니다.</span></div>';}
+  inp.addEventListener('input',()=>render(inp.value)); render('');
+})();
+/* ---------- quiz ---------- */
+const QUIZ=[
+['Wan 2.2 14B T2V 모델에 짝지어야 하는 VAE는?',['wan2.2_vae','wan_2.1_vae','hunyuanvideo15_vae','LTX 내장 VAE'],1,'14B는 wan_2.1_vae, 5B는 wan2.2_vae입니다. 틀리면 에러 없이 화질이 망가집니다.'],
+['LTX-2.3 공식 dev 파일을 두는 ComfyUI 폴더는?',['diffusion_models','checkpoints','text_encoders','loras'],1,'DiT·영상 VAE·오디오 VAE가 한 파일에 든 통합 체크포인트입니다.'],
+['이 랩이 pickle 포맷(.ckpt/.pt)을 받지 않는 이유는?',['느려서','로드 시 임의 코드가 실행될 수 있어서','ComfyUI가 못 읽어서','용량이 커서'],1,'safetensors는 실행 코드가 들어갈 자리가 없고 mmap 로드도 됩니다.'],
+['PGX에서 GGUF Q4 비디오 모델을 기본으로 쓰지 않는 이유는?',['ComfyUI 미지원','메모리 절약용 포맷이라 PGX엔 불필요하고, 역양자화 비용으로 연산 바운드 비디오에서 대개 느리다','라이선스 문제','Arm64 미지원'],1,'GGUF는 메모리가 부족한 장비를 위한 타협입니다. 4편 6장의 "가중치만 양자화" 논리와 같습니다.'],
+['hf download에서 --local-dir를 쓰는 주된 이유는?',['속도 향상','HF_HOME 캐시에 받은 뒤 복사해 생기는 중복을 피하려고','인증 생략','압축'],1,'캐시 + 복사는 수십 GB 파일을 두 번 저장합니다.'],
+['같은 파일명의 가중치가 저장소에서 갱신되어도 같은 결과를 재현하려면?',['파일명을 바꾼다','커밋(revision)을 고정하고 매니페스트에 기록한다','매일 다시 받는다','fp8로 받는다'],1,'워크플로 JSON에는 파일명만 있습니다. 커밋·SHA-256이 재현의 근거입니다.'],
+['모델 폴더를 계열별 하위 폴더 대신 평평하게 두는 이유는?',['ComfyUI가 하위 폴더를 못 읽어서','공식 템플릿이 파일명으로 찾기 때문에 하위 폴더면 "모델 없음" 후 중복 다운로드 위험','속도','권한'],1,'ComfyUI는 하위 폴더를 읽지만 템플릿 호환성과 중복 다운로드 위험 때문에 평평한 구조 + 매니페스트를 택했습니다.'],
+['모델 파일이 1KB 남짓이고 "Error while deserializing header"가 난다. 원인은?',['VAE 짝 오류','LFS 포인터 파일이거나 다운로드가 끊긴 파일','메모리 부족','토큰 만료'],1,'verify.py로 SIZE/MISMATCH를 확인하고 fetch를 다시 돌립니다.'],
+['HunyuanVideo 1.5의 라이선스로 맞는 것은?',['Apache 2.0','MIT','Tencent Hunyuan Community License','CC-BY'],2,'2차 정리 페이지에 Apache 2.0으로 잘못 표기된 경우가 있습니다. 원 제작사 저장소에서 확인하세요. 함께 쓰는 Qwen2.5-VL 인코더 파일은 Apache 2.0입니다.'],
+['백업 대상으로 가장 적절한 묶음은?',['공개 가중치 전부','매니페스트·워크플로 JSON·직접 학습한 LoRA·랩 일지','Xet 캐시','출력 썸네일'],1,'공개 가중치는 매니페스트로 다시 받을 수 있습니다. 재생산 불가능한 것을 백업합니다.']
+];
+(function(){
+  const box=document.getElementById('quiz'), sc=document.getElementById('score'); let answered=0, correct=0;
+  box.innerHTML=QUIZ.map((q,i)=>'<div class="qz" data-i="'+i+'"><div class="qq">Q'+(i+1)+'. '+q[0]+'</div><div class="op">'+q[1].map((o,j)=>'<button data-j="'+j+'">'+o+'</button>').join('')+'</div><div class="ex">'+q[3]+'</div></div>').join('');
+  box.querySelectorAll('.qz').forEach(z=>{const i=+z.dataset.i; z.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{if(z.classList.contains('done'))return; z.classList.add('done'); const j=+b.dataset.j; const ok=j===QUIZ[i][2]; b.classList.add(ok?'right':'wrong'); if(!ok)z.querySelector('button[data-j="'+QUIZ[i][2]+'"]').classList.add('right'); answered++; if(ok)correct++; sc.textContent=answered<QUIZ.length?correct+' / '+answered+' 정답':'최종 '+correct+' / '+QUIZ.length+(correct>=8?' — 6편으로 갈 준비가 됐습니다.':' — 1장·5장·7장을 한 번 더 읽고 가세요.');}));});
+})();
+/* ---------- journal ---------- */
+(function(){
+  document.querySelectorAll('#journal input').forEach(c=>{const k='pgx05-'+c.dataset.k; try{c.value=localStorage.getItem(k)||''}catch(e){} c.addEventListener('input',()=>{try{localStorage.setItem(k,c.value)}catch(e){}});});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>8편 · I2V와 첫·끝 프레임 제어 — PGX × ComfyUI 고화질 동영상 생성 실습 가이드</title>
+<style>
+:root{
+  --bg:#0e1020; --bg2:#141733; --panel:#1a1e3f; --panel2:#222756; --line:#2e3470;
+  --text:#e8eaff; --muted:#9aa0cf; --faint:#6a709f;
+  --violet:#9d8bff; --cyan:#4fd6ee; --amber:#ffbf5c; --mint:#5fe4ad; --rose:#ff7aa2;
+  --violet-dim:rgba(157,139,255,.14); --cyan-dim:rgba(79,214,238,.14); --amber-dim:rgba(255,191,92,.14); --mint-dim:rgba(95,228,173,.14); --rose-dim:rgba(255,122,162,.14);
+  --code-bg:#0a0c1a; --shadow:0 10px 30px rgba(0,0,0,.35);
+  color-scheme:dark;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+:root[data-theme="light"]{
+  --bg:#f5f6fc; --bg2:#ffffff; --panel:#ffffff; --panel2:#eef0fb; --line:#d6daf3;
+  --text:#1b1e3a; --muted:#4f557f; --faint:#8b90b8;
+  --violet:#5b47d6; --cyan:#0a8fa8; --amber:#b86f00; --mint:#108a5c; --rose:#c8336a;
+  --violet-dim:rgba(91,71,214,.10); --cyan-dim:rgba(10,143,168,.10); --amber-dim:rgba(184,111,0,.10); --mint-dim:rgba(16,138,92,.10); --rose-dim:rgba(200,51,106,.10);
+  --code-bg:#1b1e3a; --shadow:0 10px 30px rgba(40,50,120,.10);
+  color-scheme:light;
+}
+*{box-sizing:inherit}
+html{scroll-behavior:smooth; scroll-padding-top:calc(72px + env(safe-area-inset-top,0px))}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto} *{transition:none!important; animation:none!important}}
+body{margin:0; background:var(--bg); color:var(--text); font-family:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,-apple-system,sans-serif; font-size:16.5px; line-height:1.72; word-break:keep-all; overflow-wrap:anywhere}
+a{color:var(--cyan)}
+code,pre,kbd{font-family:ui-monospace,"SF Mono",Menlo,Consolas,"D2Coding",monospace; font-size:.92em}
+code{background:var(--panel2); padding:.12em .4em; border-radius:5px}
+pre{background:var(--code-bg); color:#dfe3ff; padding:16px 18px; border-radius:12px; overflow-x:auto; line-height:1.55; border:1px solid var(--line)}
+pre code{background:none; padding:0}
+h1,h2,h3,h4{line-height:1.3; letter-spacing:-.01em; margin:0}
+h2{font-size:1.75rem; margin:0 0 10px}
+h3{font-size:1.22rem; margin:34px 0 10px}
+h4{font-size:1.05rem; margin:22px 0 8px; color:var(--muted)}
+p{margin:0 0 14px}
+ul,ol{margin:0 0 14px; padding-left:22px}
+li{margin:4px 0}
+strong{color:var(--text)}
+hr{border:0; border-top:1px solid var(--line); margin:38px 0}
+
+/* top bar */
+.topbar{position:sticky; top:env(safe-area-inset-top,0px); z-index:50; background:color-mix(in srgb,var(--bg) 86%,transparent); backdrop-filter:blur(12px); border-bottom:1px solid var(--line)}
+body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); z-index:60; background:var(--bg)}
+.topbar-in{max-width:1180px; margin:0 auto; padding:10px 20px; display:flex; align-items:center; gap:14px}
+.series{font-size:.86rem; color:var(--muted); white-space:nowrap}
+.series b{color:var(--violet); font-weight:600}
+.topnav{display:flex; gap:4px; overflow-x:auto; flex:1; scrollbar-width:none}
+.topnav::-webkit-scrollbar{display:none}
+.topnav a{font-size:.84rem; color:var(--muted); text-decoration:none; padding:6px 10px; border-radius:8px; white-space:nowrap}
+.topnav a:hover,.topnav a.on{background:var(--panel2); color:var(--text)}
+.theme-btn{border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:999px; padding:6px 12px; cursor:pointer; font-size:.84rem; display:flex; gap:6px; align-items:center}
+.progress{height:3px; background:linear-gradient(90deg,var(--violet),var(--cyan),var(--mint)); width:0; transition:width .15s}
+
+/* layout */
+.wrap{max-width:1180px; margin:0 auto; padding:0 20px}
+.prose{max-width:820px}
+section{padding:60px 0 20px}
+.sec-head{display:flex; align-items:baseline; gap:14px; margin-bottom:22px; flex-wrap:wrap}
+.sec-num{font-size:.9rem; color:var(--faint); font-variant-numeric:tabular-nums}
+.lead{font-size:1.12rem; color:var(--muted)}
+
+/* hero */
+.hero{padding:54px 0 30px; display:grid; grid-template-columns:1.05fr .95fr; gap:40px; align-items:center}
+.hero h1{font-size:clamp(1.9rem,3.4vw,2.9rem); font-weight:800; letter-spacing:-.02em}
+.hero .sub{color:var(--muted); font-size:1.1rem; margin-top:14px}
+.meta{display:flex; gap:10px; flex-wrap:wrap; margin-top:20px}
+.pill{font-size:.82rem; padding:5px 11px; border-radius:999px; border:1px solid var(--line); color:var(--muted); background:var(--panel)}
+.pill.v{border-color:var(--violet); color:var(--violet); background:var(--violet-dim)}
+.pill.c{border-color:var(--cyan); color:var(--cyan); background:var(--cyan-dim)}
+.pill.m{border-color:var(--mint); color:var(--mint); background:var(--mint-dim)}
+.pill.a{border-color:var(--amber); color:var(--amber); background:var(--amber-dim)}
+.denoise{background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px; box-shadow:var(--shadow)}
+.denoise canvas{width:100%; aspect-ratio:16/9; border-radius:12px; display:block; background:#000}
+.denoise .ctl{display:flex; gap:12px; align-items:center; margin-top:12px; font-size:.9rem; color:var(--muted)}
+.denoise input[type=range]{flex:1; accent-color:var(--cyan)}
+.denoise .tc{font-family:ui-monospace,Menlo,monospace; color:var(--cyan); min-width:150px; text-align:right}
+
+/* cards & boxes */
+.grid{display:grid; gap:16px}
+.g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px}
+.card h4{margin:0 0 8px; color:var(--text); font-size:1.02rem}
+.card p{margin:0; color:var(--muted); font-size:.95rem}
+.card.v{border-top:3px solid var(--violet)} .card.c{border-top:3px solid var(--cyan)} .card.a{border-top:3px solid var(--amber)} .card.m{border-top:3px solid var(--mint)} .card.r{border-top:3px solid var(--rose)}
+.callout{border-left:4px solid var(--cyan); background:var(--cyan-dim); padding:14px 18px; border-radius:0 12px 12px 0; margin:18px 0}
+.callout.warn{border-color:var(--amber); background:var(--amber-dim)}
+.callout.tip{border-color:var(--mint); background:var(--mint-dim)}
+.callout.key{border-color:var(--violet); background:var(--violet-dim)}
+.callout b:first-child{display:block; margin-bottom:4px}
+.callout p:last-child{margin:0}
+.term{border-bottom:1px dashed var(--violet); cursor:help; color:var(--text)}
+
+/* tables */
+.tbl{width:100%; border-collapse:collapse; font-size:.93rem; margin:14px 0 22px}
+.tbl th,.tbl td{padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top}
+.tbl th{color:var(--muted); font-weight:600; background:var(--panel2)}
+.tbl tr:hover td{background:var(--panel)}
+.tbl-wrap{overflow-x:auto}
+.ok{color:var(--mint)} .no{color:var(--rose)} .so{color:var(--amber)}
+
+/* pipeline */
+.pipe{display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin:18px 0}
+.stage{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 12px; cursor:pointer; text-align:center; position:relative; transition:transform .12s, border-color .12s}
+.stage:hover{transform:translateY(-2px)}
+.stage.on{border-color:currentColor; background:var(--panel2)}
+.stage .ic{font-size:1.5rem}
+.stage .nm{font-weight:700; margin-top:6px; font-size:.95rem}
+.stage .ds{font-size:.78rem; color:var(--muted); margin-top:2px}
+.stage::after{content:"›"; position:absolute; right:-11px; top:50%; transform:translateY(-50%); color:var(--faint); font-size:1.3rem}
+.stage:last-child::after{display:none}
+.stage.s1{color:var(--violet)} .stage.s2{color:var(--violet)} .stage.s3{color:var(--cyan)} .stage.s4{color:var(--amber)} .stage.s5{color:var(--mint)} .stage.s6{color:var(--mint)}
+.stage-detail{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; min-height:120px}
+.stage-detail h4{margin:0 0 8px; color:var(--text)}
+
+/* calculators */
+.calc{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px 22px; margin:18px 0; box-shadow:var(--shadow)}
+.calc h4{margin:0 0 14px; color:var(--text); font-size:1.08rem}
+.calc .row{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px}
+.calc label{display:block; font-size:.82rem; color:var(--muted); margin-bottom:4px}
+.calc input,.calc select{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 10px; font-size:.95rem}
+.calc .out{margin-top:16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px}
+.kpi{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:12px 14px}
+.kpi .l{font-size:.78rem; color:var(--muted)} .kpi .n{font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums} .kpi .s{font-size:.78rem; color:var(--faint)}
+.kpi.v .n{color:var(--violet)} .kpi.c .n{color:var(--cyan)} .kpi.a .n{color:var(--amber)} .kpi.m .n{color:var(--mint)} .kpi.r .n{color:var(--rose)}
+.note{font-size:.84rem; color:var(--faint); margin-top:10px}
+.bars{margin-top:14px}
+.bar{display:grid; grid-template-columns:140px 1fr 70px; gap:10px; align-items:center; font-size:.88rem; margin:6px 0}
+.bar .tr{height:14px; background:var(--bg2); border-radius:7px; overflow:hidden; border:1px solid var(--line); position:relative}
+.bar .fl{height:100%; border-radius:7px; background:linear-gradient(90deg,var(--violet),var(--cyan))}
+.bar .fl.over{background:linear-gradient(90deg,var(--amber),var(--rose))}
+.bar .nv{text-align:right; font-variant-numeric:tabular-nums; color:var(--muted)}
+
+/* model cards */
+.model{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px; display:flex; flex-direction:column; gap:10px}
+.model .nm{font-size:1.25rem; font-weight:800}
+.model .by{color:var(--muted); font-size:.88rem}
+.model ul{margin:4px 0 0; padding-left:18px; font-size:.92rem}
+.model li{margin:3px 0}
+.model .tag{align-self:flex-start; font-size:.78rem; padding:3px 9px; border-radius:999px}
+.model.wan .tag{background:var(--violet-dim); color:var(--violet)} .model.ltx .tag{background:var(--cyan-dim); color:var(--cyan)} .model.hy .tag{background:var(--amber-dim); color:var(--amber)}
+
+/* chooser */
+.chooser .q{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 16px}
+.chooser button{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:999px; padding:7px 13px; cursor:pointer; font-size:.9rem}
+.chooser button.on{background:var(--violet); border-color:var(--violet); color:#fff}
+.chooser .res{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:8px}
+
+/* use cases */
+.uc{display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:14px}
+.uc .card{display:flex; flex-direction:column; gap:6px}
+.uc .who{font-size:.8rem; color:var(--faint)}
+.uc .why{font-size:.88rem; color:var(--muted); border-top:1px dashed var(--line); padding-top:8px; margin-top:4px}
+
+/* roadmap accordion */
+.lvl{border:1px solid var(--line); border-radius:14px; margin:10px 0; background:var(--panel); overflow:hidden}
+.lvl summary{cursor:pointer; padding:14px 18px; font-weight:700; display:flex; justify-content:space-between; align-items:center; list-style:none}
+.lvl summary::-webkit-details-marker{display:none}
+.lvl summary::after{content:"+"; color:var(--faint); font-size:1.3rem}
+.lvl[open] summary::after{content:"−"}
+.lvl .ep{padding:0 18px 14px; display:grid; gap:8px}
+.ep div{display:grid; grid-template-columns:44px 1fr; gap:10px; font-size:.93rem}
+.ep div span:first-child{color:var(--faint); font-variant-numeric:tabular-nums}
+.ep div.now span{color:var(--mint)} .ep div.now span:first-child{font-weight:700}
+
+/* glossary */
+.gloss-search{width:100%; max-width:420px; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:1rem; margin:8px 0 16px}
+.gloss{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px}
+.gl{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px}
+.gl b{display:block; margin-bottom:4px} .gl span{font-size:.9rem; color:var(--muted)} .gl i{display:block; font-size:.8rem; color:var(--faint); font-style:normal; margin-top:6px}
+
+/* quiz */
+.qz{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin:12px 0}
+.qz .qq{font-weight:700; margin-bottom:10px}
+.qz .op{display:grid; gap:8px}
+.qz .op button{text-align:left; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 14px; cursor:pointer; font-size:.95rem}
+.qz .op button:hover{border-color:var(--violet)}
+.qz .op button.right{border-color:var(--mint); background:var(--mint-dim)}
+.qz .op button.wrong{border-color:var(--rose); background:var(--rose-dim)}
+.qz .ex{margin-top:10px; font-size:.92rem; color:var(--muted); display:none}
+.qz.done .ex{display:block}
+.score{font-size:1.1rem; font-weight:700; margin-top:14px}
+
+/* checklist */
+.chk label{display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px dashed var(--line); cursor:pointer}
+.chk input{margin-top:5px; accent-color:var(--mint)}
+.task{background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--mint); border-radius:0 14px 14px 0; padding:16px 20px; margin:14px 0}
+.task h4{margin:0 0 8px; color:var(--text)}
+
+footer{padding:50px 0 70px; color:var(--faint); font-size:.86rem; border-top:1px solid var(--line); margin-top:40px}
+.next{background:linear-gradient(135deg,var(--violet-dim),var(--cyan-dim)); border:1px solid var(--line); border-radius:16px; padding:22px 24px; margin-top:30px}
+.next h3{margin:0 0 8px}
+
+@media (max-width:980px){
+  .hero{grid-template-columns:1fr}
+  .g3,.g4{grid-template-columns:repeat(2,1fr)}
+  .pipe{grid-template-columns:repeat(3,1fr)} .stage::after{display:none}
+}
+@media (max-width:640px){
+  body{font-size:15.5px}
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  .pipe{grid-template-columns:repeat(2,1fr)}
+  .bar{grid-template-columns:100px 1fr 60px}
+  section{padding:44px 0 10px}
+  .series{display:none}
+}
+/* ep2 extras */
+.soc{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px; box-shadow:var(--shadow)}
+.soc svg{width:100%; height:auto; display:block}
+.soc .blk{cursor:pointer}
+.soc .blk rect{transition:stroke-width .12s}
+.soc .blk:hover rect{stroke-width:3}
+.spec{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px}
+.spec .card{display:flex; flex-direction:column; gap:4px}
+.spec .card .v{font-size:1.25rem; font-weight:800; color:var(--text)}
+.spec .card .k{font-size:.8rem; color:var(--faint)}
+.cmd{display:grid; grid-template-columns:1fr; gap:8px; margin:12px 0}
+.cmd pre{margin:0}
+.cmd .why{font-size:.86rem; color:var(--muted); padding:0 4px 8px}
+.step{display:grid; grid-template-columns:40px 1fr; gap:14px; margin:18px 0}
+.step .n{width:34px; height:34px; border-radius:50%; background:var(--violet-dim); color:var(--violet); font-weight:800; display:flex; align-items:center; justify-content:center; border:1px solid var(--violet)}
+.step h4{margin:4px 0 8px; color:var(--text)}
+.journal{width:100%; border-collapse:collapse; font-size:.9rem}
+.journal td,.journal th{border:1px solid var(--line); padding:8px 10px}
+.journal th{background:var(--panel2); color:var(--muted); text-align:left}
+.journal input{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px}
+/* ep3 extras */
+.path{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:18px 0}
+.path .card{position:relative}
+.path .card .hd{font-size:1.15rem; font-weight:800; margin-bottom:6px}
+.path .card ul{margin:8px 0 0; padding-left:18px; font-size:.92rem; color:var(--muted)}
+.gen textarea{width:100%; min-height:460px; background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:14px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.5; resize:vertical}
+.copy{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:8px; padding:6px 12px; cursor:pointer; font-size:.84rem; margin-top:8px}
+.ts{border:1px solid var(--line); border-radius:12px; background:var(--panel); margin:10px 0; overflow:hidden}
+.ts summary{padding:12px 16px; cursor:pointer; font-weight:600; list-style:none; display:flex; gap:10px; align-items:center}
+.ts summary::-webkit-details-marker{display:none}
+.ts summary code{background:var(--rose-dim); color:var(--rose)}
+.ts .bd{padding:0 16px 14px; font-size:.93rem; color:var(--muted)}
+.ts .bd pre{margin:8px 0 0}
+@media (max-width:760px){.path{grid-template-columns:1fr}}
+/* ep4 extras */
+.stack{display:flex; flex-direction:column; gap:6px; margin-top:6px}
+.calc label.layer{display:flex; font-size:.9rem; color:var(--text); margin:0}
+.calc .layer input{width:auto; padding:0}
+.layer{display:flex; align-items:center; gap:10px; background:var(--bg2); border:1px solid var(--line); border-radius:10px; padding:9px 12px; cursor:pointer; font-size:.9rem; user-select:none}
+.layer input{accent-color:var(--cyan)}
+.layer.on{border-color:var(--cyan); background:var(--cyan-dim)}
+.layer .rk{margin-left:auto; font-size:.76rem; padding:2px 8px; border-radius:999px}
+.rk.lo{background:var(--mint-dim); color:var(--mint)} .rk.md{background:var(--amber-dim); color:var(--amber)} .rk.hi{background:var(--rose-dim); color:var(--rose)}
+.meter{height:16px; background:var(--bg2); border:1px solid var(--line); border-radius:8px; overflow:hidden; margin:4px 0 10px}
+.meter>div{height:100%; background:linear-gradient(90deg,var(--violet),var(--cyan),var(--mint)); transition:width .2s}
+.split{display:flex; height:34px; border-radius:10px; overflow:hidden; border:1px solid var(--line); margin:8px 0 4px}
+.split>div{display:flex; align-items:center; justify-content:center; font-size:.78rem; color:#fff; white-space:nowrap; overflow:hidden; transition:flex-grow .2s}
+.legend{display:flex; gap:14px; flex-wrap:wrap; font-size:.82rem; color:var(--muted)}
+.legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:middle}
+.ts{border:1px solid var(--line); border-radius:12px; background:var(--panel); margin:10px 0; overflow:hidden}
+.ts summary{padding:12px 16px; cursor:pointer; font-weight:600; list-style:none}
+.ts summary::-webkit-details-marker{display:none}
+.ts summary code{background:var(--rose-dim); color:var(--rose)}
+.ts .bd{padding:0 16px 14px; font-size:.93rem; color:var(--muted)}
+.ts .bd pre{margin:8px 0 0}
+.opt{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:16px 0}
+.opt .card .hd{font-weight:800; font-size:1.05rem; margin-bottom:4px}
+.opt .card .tg{font-size:.78rem; color:var(--faint); margin-bottom:8px}
+@media (max-width:900px){.opt{grid-template-columns:1fr}}
+/* ep5 extras */
+.tree{background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.6; overflow-x:auto; white-space:pre}
+.tree .d{color:#8fd3ff} .tree .c{color:#7a80b0}
+.planner .grp{border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:8px 0; background:var(--bg2)}
+.planner .grp h5{margin:0 0 6px; font-size:.95rem}
+.planner label.it{display:flex; gap:8px; align-items:center; font-size:.88rem; color:var(--text); margin:3px 0}
+.planner label.it input{width:auto; padding:0}
+.planner label.it span.sz{margin-left:auto; color:var(--faint); font-variant-numeric:tabular-nums}
+.trust{display:inline-block; font-size:.76rem; padding:2px 8px; border-radius:999px}
+.t1{background:var(--mint-dim); color:var(--mint)} .t2{background:var(--cyan-dim); color:var(--cyan)} .t3{background:var(--amber-dim); color:var(--amber)} .t4{background:var(--rose-dim); color:var(--rose)}
+/* ep6 extras */
+.graphbox{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; box-shadow:var(--shadow)}
+.graphbox svg{width:100%; height:auto; display:block}
+.graphbox .gn rect{fill:var(--bg2); stroke:var(--line); stroke-width:1.5; rx:9; transition:all .15s}
+.graphbox .gn{cursor:pointer}
+.graphbox .gn text{fill:var(--text); font-size:11.5px; font-family:inherit}
+.graphbox .gn text.t2{fill:var(--muted); font-size:9.5px}
+.graphbox .gn.sel rect{stroke:var(--violet); stroke-width:3}
+.graphbox .gn.run rect{fill:var(--amber-dim); stroke:var(--amber); stroke-width:2.5}
+.graphbox .gn.cache rect{opacity:.55}
+.graphbox path.e{fill:none; stroke-width:2.2; opacity:.85}
+.graphbox .ord{fill:var(--violet); font-size:10px; font-weight:700}
+.chips{display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 6px}
+.chips button{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:999px; padding:6px 11px; cursor:pointer; font-size:.84rem}
+.chips button.on{background:var(--amber); border-color:var(--amber); color:#1b1e3a}
+.twocol{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+.twocol pre{margin:0; font-size:.8rem; max-height:440px}
+.twocol h5{margin:0 0 6px; font-size:.9rem; color:var(--muted)}
+.kbd{display:inline-block; font-family:ui-monospace,Menlo,monospace; font-size:.82rem; padding:1px 7px; border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; background:var(--bg2)}
+.tdot{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle}
+@media (max-width:860px){.twocol{grid-template-columns:1fr}}
+/* ep7 extras */
+.plot{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:8px}
+.plot svg{width:100%; height:auto; display:block}
+.plot text{fill:var(--muted); font-size:11px; font-family:inherit}
+.plot .ax{stroke:var(--line); stroke-width:1}
+.plot .bd{stroke:var(--rose); stroke-width:1.5; stroke-dasharray:5 4}
+.plot .cur{fill:none; stroke-width:2.6}
+.plot .usr{stroke:var(--text); stroke-width:1.5; stroke-dasharray:3 3}
+.rubric td input{width:60px}
+/* ep8 extras */
+.frame{position:relative; background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:10px}
+.frame svg{width:100%; height:auto; display:block}
+.frame .src{fill:var(--cyan-dim); stroke:var(--cyan); stroke-width:2}
+.frame .crop{fill:none; stroke:var(--amber); stroke-width:2.5; stroke-dasharray:6 4}
+.frame .cut{fill:var(--rose-dim)}
+.frame text{fill:var(--muted); font-size:12px; font-family:inherit}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="series"><a href="pgx-comfyui-video-index.html" title="전체 목차" style="color:inherit;text-decoration:none">☰ 목차</a> · <b>PGX × ComfyUI</b> 고화질 동영상 생성 실습 · 8편 / 22편</div>
+    <nav class="topnav" id="topnav">
+      <a href="#s1">I2V 원리</a><a href="#s2">14B I2V</a><a href="#s3">5B TI2V</a><a href="#s4">FLF2V</a><a href="#s5">첫 프레임</a><a href="#s6">I2V 프롬프트</a><a href="#s7">키프레임 생성</a><a href="#s8">메모리·시간</a><a href="#s9">실습</a><a href="#s10">트러블슈팅</a><a href="#s11">용어</a><a href="#s12">퀴즈</a><a href="#s13">과제</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" aria-label="테마 전환">☾ 다크</button>
+  </div>
+  <div class="progress" id="progress"></div>
+</div>
+
+<main class="wrap">
+
+<header class="hero">
+  <div>
+    <div class="meta" style="margin:0 0 18px">
+      <span class="pill v">Level 2 · ComfyUI 기초와 첫 영상</span><span class="pill">8편 / 22편</span><span class="pill">읽기 60분 + 실습 반나절</span>
+    </div>
+    <h1>I2V와 첫·끝 프레임 제어<br>사진 한 장이 영상이 되기까지</h1>
+    <p class="sub">T2V는 모델이 화면을 상상하게 두는 방식입니다. 실무에서는 대개 "이 제품", "이 사옥", "이 장면"이 정해져 있습니다. 이 편은 이미지로 영상의 출발점(I2V)과 도착점(FLF2V)을 고정하는 법, 그리고 그 이미지를 어떻게 준비해야 영상 품질이 따라오는지를 다룹니다. 키프레임이 없을 때는 이미지 생성·편집 모델로 직접 만듭니다.</p>
+    <div class="meta">
+      <span class="pill c">Wan 2.2 I2V-A14B</span><span class="pill c">TI2V-5B 이미지 입력</span><span class="pill c">WanFirstLastFrameToVideo</span><span class="pill m">Qwen-Image · Qwen-Image-Edit</span>
+    </div>
+  </div>
+  <div class="calc" id="kfCalc" style="margin:0">
+    <h4>키프레임 맞춤 계산기 — 내 이미지가 목표 해상도로 어떻게 잘리나</h4>
+    <div class="row">
+      <div><label>원본 가로 (px)</label><input type="number" id="k_w" value="4032"></div>
+      <div><label>원본 세로 (px)</label><input type="number" id="k_h" value="3024"></div>
+      <div><label>목표</label><select id="k_t">
+        <option value="832,480,16">14B 탐색 · 832×480</option><option value="1280,720,16" selected>14B 최종 · 1280×720</option><option value="1280,704,32">5B · 1280×704</option><option value="480,832,16">14B 세로 · 480×832</option><option value="720,1280,16">14B 세로 · 720×1280</option></select></div>
+      <div><label>맞춤 방식</label><select id="k_m"><option value="crop">가운데 잘라 채우기 (crop)</option><option value="pad">여백 넣어 맞추기 (pad)</option><option value="stretch">늘이기 (stretch)</option></select></div>
+    </div>
+    <div class="frame" style="margin-top:10px"><svg id="k_svg" viewBox="0 0 520 268"></svg></div>
+    <div class="out">
+      <div class="kpi c"><div class="l">배율</div><div class="n" id="k_scale">—</div></div>
+      <div class="kpi a"><div class="l">잘리는 부분</div><div class="n" id="k_cut">—</div></div>
+      <div class="kpi v"><div class="l">판정</div><div class="n" id="k_judge" style="font-size:1rem">—</div></div>
+    </div>
+    <p class="note">청록 = 원본, 주황 점선 = 영상에 들어가는 영역, 분홍 = 잘려 나가는 부분. 휴대폰 사진(4:3)을 16:9 영상으로 쓰면 위아래가 꽤 잘립니다. 5장에서 설명합니다.</p>
+  </div>
+</header>
+
+<div class="prose">
+<div class="callout key"><b>이 편을 마치면</b>
+<ul style="margin:0">
+<li>I2V가 시작 이미지를 어떻게 조건으로 넣는지, T2V 모델과 I2V 모델이 왜 다른 파일인지 설명할 수 있다</li>
+<li>Wan 2.2 I2V-A14B(경계 0.900)와 TI2V-5B의 이미지 입력 방식을 구분해 워크플로를 구성할 수 있다</li>
+<li>WanFirstLastFrameToVideo로 첫·끝 두 장 사이를 생성하고, 언제 잘 되고 언제 깨지는지 안다</li>
+<li>시작 이미지의 해상도·종횡비·구도·품질이 영상에 어떻게 전이되는지 알고, 키프레임을 준비할 수 있다</li>
+<li>I2V용 프롬프트를 "장면 묘사"가 아니라 "변화 묘사"로 쓸 수 있다</li>
+<li>Qwen-Image로 키프레임을 만들고 Qwen-Image-Edit으로 끝 프레임을 만들어 FLF2V에 연결할 수 있다</li>
+</ul></div>
+</div>
+
+<!-- ===================== 1 ===================== -->
+<section id="s1">
+<div class="sec-head"><span class="sec-num">1장</span><h2>I2V는 어떻게 이미지를 "출발점"으로 쓰나</h2></div>
+<div class="prose">
+<p class="lead">7편의 T2V는 순수 노이즈 텐서에서 출발했습니다. I2V는 여기에 "첫 프레임은 이 이미지여야 한다"는 조건을 하나 더 붙입니다. 그 조건을 넣는 방식이 모델마다 다르고, 그래서 파일과 노드가 달라집니다.</p>
+</div>
+<div class="grid g3" style="margin:14px 0">
+  <div class="card v"><h4>① 이미지를 잠재로</h4><p>시작 이미지를 VAE로 인코딩해 첫 잠재 프레임으로 만든다. 3D VAE가 첫 프레임을 따로 압축하도록 설계된 이유(6편 2장, 7편 6장의 4n+1 규칙)가 여기서 쓰인다.</p></div>
+  <div class="card c"><h4>② 조건으로 결합</h4><p>Wan I2V-A14B는 노이즈 잠재 옆에 "이미지 잠재 + 어느 프레임이 주어졌는지 표시한 마스크"를 함께 받도록 <strong>학습된 별도 모델</strong>이다. 그래서 T2V 파일로는 I2V를 할 수 없다. 5B TI2V는 한 모델이 둘 다 하도록 학습되었다.</p></div>
+  <div class="card m"><h4>③ 나머지를 생성</h4><p>디노이징은 7편과 같다(샘플러·shift·CFG·MoE 분할). 다만 모델이 첫 프레임에 이미 답이 있다는 걸 알기 때문에 구도·색·피사체가 그 이미지에 묶인다.</p></div>
+</div>
+<div class="prose">
+<h3>그래서 I2V가 실무에서 강하다</h3>
+<ul>
+<li><strong>정체성 고정</strong>: 제품 디자인, 로고, 건물, 특정 인물의 외형을 프롬프트로 묘사할 필요 없이 이미지로 못 박는다. 1편 6장 사례의 절반 이상이 I2V다.</li>
+<li><strong>구도·조명 통제</strong>: 사진작가가 잡은 앵글과 빛을 그대로 쓴다.</li>
+<li><strong>탐색이 빠르다</strong>: 첫 프레임이 고정되어 있어 시드마다 전혀 다른 장면이 나오는 T2V보다 결과가 안정적이다. 대신 "무엇이 움직이는가"만 고민하면 된다.</li>
+</ul>
+<div class="callout warn"><b>I2V의 대가 — 첫 프레임이 품질 상한이다</b>
+<p>모델은 첫 프레임을 정답으로 받아들입니다. 흐린 사진에서 시작하면 5초 내내 흐리고, 압축 깨짐이 있으면 그 깨짐이 움직입니다. 그래서 이 편의 절반은 "모델 설정"이 아니라 "이미지 준비"(5·7장)입니다.</p></div>
+</div>
+</section>
+
+<!-- ===================== 2 ===================== -->
+<section id="s2">
+<div class="sec-head"><span class="sec-num">2장</span><h2>Wan 2.2 I2V-A14B</h2></div>
+<div class="prose">
+<p class="lead">구조는 7편의 T2V-A14B와 같습니다 — high/low-noise 두 전문가, KSamplerAdvanced 두 개. 바뀌는 것은 세 가지입니다: 모델 파일, 잠재를 만드는 노드, 전환 경계.</p>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>항목</th><th>T2V-A14B (7편)</th><th>I2V-A14B (이 편)</th></tr></thead>
+<tbody>
+<tr><td>DiT 파일</td><td>wan2.2_t2v_high/low_noise_14B_*</td><td>wan2.2_i2v_high/low_noise_14B_* (5편 "권장"으로 받아 둔 것)</td></tr>
+<tr><td>VAE · 텍스트 인코더</td><td colspan="2">같음 — wan_2.1_vae · umt5_xxl_fp16</td></tr>
+<tr><td>잠재 노드</td><td>EmptyHunyuanLatentVideo (빈 잠재)</td><td><strong>WanImageToVideo</strong> — 입력: positive·negative·vae·start_image, 위젯: width·height·length·batch. 출력: 조건이 덧붙은 positive·negative + latent</td></tr>
+<tr><td>연결 방식</td><td>CLIP Text Encode → KSampler 바로</td><td>CLIP Text Encode → <strong>WanImageToVideo를 거쳐서</strong> → KSampler. 이미지 조건이 CONDITIONING 안에 실린다</td></tr>
+<tr><td>전환 경계</td><td>0.875</td><td><strong>0.900</strong> — 이미지가 구도를 이미 정하므로 high 전문가 몫이 조금 짧다</td></tr>
+<tr><td>템플릿 기본값(대략)</td><td colspan="2">20스텝(10+10) · CFG 3.5 · euler · simple · shift 8</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<h3>전환 지점 다시 계산하기</h3>
+<p>7편 계산기에서 모드를 I2V(0.900)로 바꾸면 shift 8 · 20스텝의 권장 전환이 <strong>10</strong>으로 나옵니다(σ(9)≈0.907, σ(10)≈0.889). 템플릿의 10/10이 I2V에서는 정확히 맞습니다. 공식 구현의 I2V 기본 shift는 이보다 낮게 알려져 있는데, shift 5라면 권장 전환이 8로 당겨집니다. shift를 바꿀 때는 계산기부터.</p>
+
+<div class="callout tip"><b>CLIP Vision은 Wan 2.2 I2V에 필요 없다</b>
+<p>Wan 2.1 I2V 워크플로에는 시작 이미지를 CLIP Vision(clip_vision_h)으로도 인코딩해 넣는 노드가 있었습니다. Wan 2.2 I2V-A14B 템플릿에는 그 경로가 없습니다. 2.1용 워크플로를 2.2에 옮겨 올 때 clip_vision 입력을 연결하려 애쓰지 않아도 됩니다(WanImageToVideo의 clip_vision_output은 선택 입력). HunyuanVideo 1.5 I2V는 SigCLIP 비전 인코더를 쓰므로(5편) 모델마다 다르다는 점만 기억하세요.</p></div>
+</div>
+</section>
+
+<!-- ===================== 3 ===================== -->
+<section id="s3">
+<div class="sec-head"><span class="sec-num">3장</span><h2>TI2V-5B의 이미지 입력</h2></div>
+<div class="prose">
+<p>5B는 별도 I2V 파일이 없습니다. 6편에서 해부한 <code>Wan22ImageToVideoLatent</code> 노드의 <strong>start_image</strong> 소켓에 이미지를 연결하면 같은 모델이 I2V로 동작합니다. 이미지가 첫 잠재 프레임에 직접 들어가고, 모델은 그 프레임을 "이미 깨끗한 것"으로 다루며 나머지를 생성합니다.</p>
+<ul>
+<li><strong>장점</strong>: 7편에서 본 그대로 빠르다(720p 5초 토큰이 14B의 약 1/3). 1280×704 24fps가 네이티브라 제품 회전·풍경 패닝 같은 단순한 움직임에 충분한 경우가 많다.</li>
+<li><strong>단점</strong>: 시작 이미지의 미세한 질감이 고압축 VAE를 거치며 조금 무르게 되는 경향, 복잡한 동작에서 14B보다 쉽게 흐트러짐.</li>
+<li><strong>해상도</strong>: 32의 배수. 1280×704 또는 704×1280. 시작 이미지도 이 크기로 맞춘다(5장).</li>
+</ul>
+<p>이 편의 실습 5에서 같은 이미지·같은 프롬프트로 5B와 14B I2V를 나란히 비교합니다. 대량 변형(1편 6장의 "소셜 숏폼 A/B")에는 5B, 납품 최종본에는 14B라는 판단을 직접 숫자와 눈으로 확인하는 것이 목적입니다.</p>
+</div>
+</section>
+
+<!-- ===================== 4 ===================== -->
+<section id="s4">
+<div class="sec-head"><span class="sec-num">4장</span><h2>FLF2V — 첫 프레임과 끝 프레임 사이를 채우기</h2></div>
+<div class="prose">
+<p class="lead">시작 이미지 하나만 주면 모델이 어디로 갈지 정합니다. 끝 이미지까지 주면 "여기서 시작해 저기서 끝나라"가 됩니다. 연출을 통제하고, 여러 클립을 이어 붙이는(18편) 핵심 도구입니다.</p>
+<h3>구성</h3>
+<p>Wan 2.2 14B FLF2V 템플릿은 <strong>I2V-A14B 모델 파일</strong>을 그대로 쓰고, 잠재 노드만 <code>WanFirstLastFrameToVideo</code>로 바꿉니다. 이 노드는 start_image와 end_image를 받아 첫 잠재 프레임과 마지막 잠재 프레임에 각각 조건을 겁니다. 나머지(두 샘플러, shift, 경계 0.900)는 2장과 같습니다. 템플릿에서 해상도는 이 노드의 width·height로 정합니다.</p>
+<h3>잘 되는 쌍, 깨지는 쌍</h3>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>두 프레임의 관계</th><th>결과</th><th>예</th></tr></thead>
+<tbody>
+<tr><td class="ok">같은 장소·같은 조명, 일부 요소만 변화</td><td>자연스러운 연속 동작</td><td>문이 닫힌 장면 → 열린 장면, 컵이 빈 상태 → 커피가 찬 상태</td></tr>
+<tr><td class="ok">같은 피사체, 카메라 위치만 이동</td><td>카메라 무브(돌리·패닝)로 해석</td><td>제품 정면 → 45도 측면</td></tr>
+<tr><td class="so">같은 장소, 시간대·계절 변화</td><td>대체로 되지만 중간이 "녹아내리는" 느낌이 날 수 있음</td><td>낮 → 밤 타임랩스</td></tr>
+<tr><td class="no">구도·피사체가 크게 다름</td><td>형태가 서로 녹아 변하는 모핑(morphing). 연출 의도가 아니면 실패</td><td>강아지 → 고양이, 실내 → 해변</td></tr>
+<tr><td class="no">종횡비·해상도가 다른 두 장</td><td>한쪽이 늘어나거나 잘려 이음이 어긋남</td><td>세로 사진 + 가로 사진</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<div class="callout tip"><b>좋은 끝 프레임을 얻는 가장 쉬운 방법</b>
+<p>끝 프레임을 따로 촬영·생성하면 조명·질감이 미묘하게 달라 모핑이 생깁니다. 시작 프레임을 <strong>이미지 편집 모델로 "이것만 바꿔"</strong> 해서 끝 프레임을 만들면 나머지가 그대로 보존되어 FLF2V가 가장 잘 됩니다. 7장에서 Qwen-Image-Edit으로 이 작업을 합니다.</p></div>
+<p>길이도 중요합니다. 두 프레임의 차이가 클수록 더 많은 프레임(81)이 필요하고, 차이가 작은데 길게 잡으면 중간에 불필요한 움직임이 생깁니다. 작은 변화는 49프레임 안팎부터 시험합니다.</p>
+</div>
+</section>
+
+<!-- ===================== 5 ===================== -->
+<section id="s5">
+<div class="sec-head"><span class="sec-num">5장</span><h2>첫 프레임 준비 — 영상 품질의 절반</h2></div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>항목</th><th>원칙</th><th>어기면</th></tr></thead>
+<tbody>
+<tr><td><strong>종횡비</strong></td><td>목표 영상과 같은 비율(16:9 또는 9:16)로 미리 맞춘다. 맨 위 계산기로 무엇이 잘리는지 확인</td><td>ComfyUI가 늘이거나(왜곡) 템플릿 설정에 따라 예상과 다르게 잘림</td></tr>
+<tr><td><strong>해상도</strong></td><td>목표 해상도 이상에서 <strong>축소</strong>해 맞춘다. 1.5배 넘게 확대해야 한다면 업스케일 후 사용</td><td>확대된 흐린 이미지 → 5초 내내 흐림</td></tr>
+<tr><td><strong>맞춤 방식</strong></td><td>기본은 가운데 잘라 채우기(crop). 중요한 피사체가 가장자리에 있으면 수동으로 잘라 둔다</td><td>pad(검은 여백)는 여백이 영상에 그대로 남는다. stretch는 피사체가 납작해진다</td></tr>
+<tr><td><strong>구도</strong></td><td>움직일 방향에 공간을 남긴다(달리는 개 앞쪽, 패닝할 쪽)</td><td>피사체가 화면 밖으로 나가거나 카메라가 갈 곳이 없어 정지</td></tr>
+<tr><td><strong>품질</strong></td><td>초점이 맞고, 노이즈·JPEG 깨짐이 적고, 과도한 샤픈이 없는 것</td><td>깨짐·후광이 움직이며 증폭됨</td></tr>
+<tr><td><strong>글자·로고</strong></td><td>작은 글자는 움직이며 뭉개진다. 로고는 크고 단순하게, 또는 후반 합성(22편)</td><td>글자가 꿈틀거림</td></tr>
+<tr><td><strong>파일 형식</strong></td><td>RGB PNG 또는 고품질 JPEG. 알파 채널(투명) 이미지는 RGB로 변환</td><td>투명 영역이 검게·이상하게 처리됨</td></tr>
+<tr><td><strong>회전 정보</strong></td><td>휴대폰 사진은 EXIF 회전 태그로 세워 보이는 경우가 있다. 실제 픽셀 방향으로 저장해서 쓴다</td><td>영상이 옆으로 누운 채 생성됨</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<h3>ComfyUI 안에서 맞추기 vs 밖에서 맞추기</h3>
+<p>ComfyUI에서는 Load Image → <code>ImageScale</code>(upscale_method: lanczos, crop: center)로 목표 크기에 맞출 수 있습니다. 하지만 이 랩은 <strong>밖에서 한 번 맞춰 저장하는 것</strong>을 기본으로 합니다. 같은 키프레임을 여러 워크플로(14B·5B·FLF)에서 재사용하고, 어떤 이미지가 실제로 들어갔는지 파일로 남기기 위해서입니다. 실습 1의 <code>prep_keyframe.py</code>가 이 일을 합니다(EXIF 회전 반영, RGB 변환, 가운데 잘라 채우기, 크기별 저장).</p>
+</div>
+</section>
+
+<!-- ===================== 6 ===================== -->
+<section id="s6">
+<div class="sec-head"><span class="sec-num">6장</span><h2>I2V 프롬프트 — 장면이 아니라 변화를 쓴다</h2></div>
+<div class="prose">
+<p class="lead">T2V 프롬프트는 "무엇이 보이는가"를 모두 써야 했습니다. I2V는 그 답을 이미지가 갖고 있습니다. 같은 내용을 프롬프트에 다시 쓰면 모델이 그 묘사에 맞추려다 오히려 이미지와 충돌합니다.</p>
+</div>
+<div class="twocol">
+<div><h5>나쁜 예 — 이미지를 다시 묘사</h5>
+<pre><code>A white ceramic coffee mug with a blue logo on a wooden table,
+next to a laptop, morning light from the window,
+high quality, detailed</code></pre></div>
+<div><h5>좋은 예 — 무엇이 어떻게 변하는가</h5>
+<pre><code>Steam rises slowly from the mug and curls in the warm light,
+the camera pushes in gently toward the logo,
+dust particles drift through the sunbeam,
+everything else stays still</code></pre></div>
+</div>
+<div class="prose" style="margin-top:14px">
+<ul>
+<li><strong>주체의 동작</strong>: 무엇이 움직이나 (김이 오른다, 머리카락이 바람에 날린다, 차가 왼쪽에서 들어온다)</li>
+<li><strong>카메라</strong>: 고정 / 푸시 인 / 풀 아웃 / 왼쪽으로 패닝 / 궤도 회전 (10편에서 샷 언어 정리)</li>
+<li><strong>환경 변화</strong>: 빛, 연기, 물결, 배경 인물</li>
+<li><strong>멈춰 있어야 할 것</strong>: "everything else stays still", "the product does not change shape" — 제품 영상에서 형태 변형을 줄이는 데 도움이 된다</li>
+</ul>
+<p>네거티브는 7편과 같이 Wan 표준 중국어 네거티브를 유지하고, 제품 영상이라면 형태 변화·글자 변형 관련 표현을 덧붙입니다. 실습 3에서 나쁜 예·좋은 예·중간 예 세 가지를 같은 시드로 비교합니다.</p>
+</div>
+</section>
+
+<!-- ===================== 7 ===================== -->
+<section id="s7">
+<div class="sec-head"><span class="sec-num">7장</span><h2>키프레임이 없을 때 — 이미지 모델로 만들기</h2></div>
+<div class="prose">
+<p class="lead">고객이 사진을 주지 않았거나, 존재하지 않는 장면이 필요하거나, FLF2V용 끝 프레임이 필요할 때 이미지 생성·편집 모델을 씁니다. 같은 ComfyUI, 같은 PGX에서 됩니다.</p>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>용도</th><th>모델</th><th>파일 (Comfy-Org 재포장)</th><th>라이선스</th><th>메모</th></tr></thead>
+<tbody>
+<tr><td><strong>키프레임 생성</strong> (텍스트 → 이미지)</td><td>Qwen-Image (20B)</td><td>Qwen-Image_ComfyUI: <code>qwen_image_bf16</code>(약 41GB, 2512 개정판도 있음) · <code>qwen_image_vae</code></td><td>Apache 2.0</td><td>텍스트 인코더는 <strong>qwen_2.5_vl_7b</strong> — 5편에서 HunyuanVideo 1.5용으로 이미 받았다. 화면 속 글자 렌더링이 강하다</td></tr>
+<tr><td><strong>끝 프레임 만들기</strong> (이미지 편집)</td><td>Qwen-Image-Edit-2511</td><td>Qwen-Image-Edit_ComfyUI: <code>qwen_image_edit_2511_bf16</code>(약 41GB)</td><td>Apache 2.0</td><td>"문을 열어라, 나머지는 그대로" 같은 지시로 일관된 끝 프레임. 템플릿 기본 20스텝·CFG 4</td></tr>
+<tr><td>대안</td><td>FLUX 계열</td><td>—</td><td>변형마다 다름 (dev 계열 비상업, schnell·klein 계열 Apache 2.0 등)</td><td>상업 납품에 쓸 키프레임이라면 라이선스를 원 저장소에서 반드시 확인(5편 3장)</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<h3>키프레임 생성 요령</h3>
+<ul>
+<li><strong>해상도</strong>: Qwen-Image는 16:9에서 1664×928 같은 학습 해상도가 권장됩니다. 그 크기로 생성한 뒤 prep_keyframe.py로 1280×720·832×480에 맞춥니다. 처음부터 1280×720으로 생성하는 것보다 디테일이 낫습니다.</li>
+<li><strong>"영상의 첫 장면"으로 쓴다</strong>: 정지 사진으로 완벽한 구도(모든 게 가운데, 대칭)보다 움직일 여지가 있는 구도가 좋습니다. 5장의 구도 원칙.</li>
+<li><strong>편집으로 끝 프레임</strong>: 시작 프레임을 Qwen-Image-Edit에 넣고 "변화 하나만" 지시합니다. 여러 가지를 한 번에 바꾸면 FLF2V 중간이 혼란스러워집니다.</li>
+<li><strong>매니페스트에 추가</strong>: 두 모델 파일을 5편 fetch.py 계획 파일(<code>plans/qwen-image.json</code>)로 받아 매니페스트에 기록합니다. 9장 선택 매트릭스에 "키프레임 생성" 행을 추가합니다.</li>
+</ul>
+</div>
+</section>
+
+<!-- ===================== 8 ===================== -->
+<section id="s8">
+<div class="sec-head"><span class="sec-num">8장</span><h2>메모리와 시간 계획</h2></div>
+<div class="prose">
+<p>I2V·FLF2V의 생성 시간은 같은 해상도·길이의 T2V와 거의 같습니다(시작·끝 이미지 인코딩은 몇 초). 7편 8장의 추정기를 그대로 씁니다. 주의할 것은 <strong>메모리</strong>입니다.</p>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>조합 (bf16 가중치 기준)</th><th>대략 합계</th><th>128GB에서</th></tr></thead>
+<tbody>
+<tr><td>Wan I2V 14B 두 전문가 + umT5 + VAE</td><td>≈ 69GB</td><td class="ok">상주 가능</td></tr>
+<tr><td>Qwen-Image + Qwen2.5-VL 7B + VAE</td><td>≈ 58GB</td><td class="ok">상주 가능</td></tr>
+<tr><td>위 두 세트 동시</td><td>≈ 127GB + 활성 메모리</td><td class="no">불가 — ComfyUI가 한쪽을 내리고 올린다(첫 로드 비용 반복)</td></tr>
+<tr><td>Qwen-Image fp8 + Wan I2V 14B bf16</td><td>≈ 107GB</td><td class="so">빠듯 — 해상도·길이가 크면 내림 발생</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<div class="callout tip"><b>키프레임 단계와 영상 단계를 나눈다</b>
+<p>한 워크플로에 이미지 생성과 영상 생성을 다 넣고 싶어지지만, PGX에서는 <strong>"오전: 키프레임 여러 장 생성·선별 → 오후: 고른 키프레임으로 영상"</strong>처럼 단계를 나누는 편이 빠릅니다. 단계마다 한 세트만 상주하므로 모델 교체가 없고, 키프레임을 사람이 고르는 단계가 자연스럽게 끼어듭니다. 19편 자동화도 이 두 단계를 별도 큐로 설계합니다.</p></div>
+</div>
+</section>
+
+<!-- ===================== 9 ===================== -->
+<section id="s9">
+<div class="sec-head"><span class="sec-num">9장</span><h2>실습 — 사진 한 장을 영상으로, 두 장 사이를 영상으로</h2></div>
+<div class="prose"><p class="lead">7편 과제 3에서 준비한 이미지 세 장(제품, 풍경, 시작·끝 쌍)을 씁니다. 없다면 6단계의 Qwen-Image로 먼저 만들고 돌아와도 됩니다. 탐색은 832×480·33프레임, 최종은 1280×720·81프레임 — 7편의 3단계 계획 그대로입니다.</p></div>
+
+<div class="step"><div class="n">1</div><div><h4>키프레임 준비 스크립트</h4>
+<pre><code># /data/tools/prep_keyframe.py
+# 사용: python3 prep_keyframe.py 원본.jpg 이름 [crop|pad|stretch]
+#  → /data/comfy/input/kf/이름_832x480.png, 이름_1280x720.png, 이름_1280x704.png 생성
+import sys, pathlib
+from PIL import Image, ImageOps
+src, name = sys.argv[1], sys.argv[2]; mode = sys.argv[3] if len(sys.argv) &gt; 3 else "crop"
+SIZES = [(832, 480), (1280, 720), (1280, 704)]
+out = pathlib.Path("/data/comfy/input/kf"); out.mkdir(parents=True, exist_ok=True)
+im = ImageOps.exif_transpose(Image.open(src))           # 휴대폰 사진의 EXIF 회전을 실제 픽셀에 반영
+if im.mode in ("RGBA", "LA", "P", "PA"):                  # 투명이 있을 수 있는 형식 → 흰 배경 위에 합성
+    rgba = im.convert("RGBA"); bg = Image.new("RGB", im.size, (255, 255, 255))
+    bg.paste(rgba, mask=rgba.split()[-1]); im = bg
+elif im.mode != "RGB":                                   # CMYK·흑백 등 → RGB
+    im = im.convert("RGB")
+w, h = im.size
+for tw, th in SIZES:
+    if h &gt; w: tw, th = th, tw                            # 세로 원본이면 세로 영상 크기로
+    if mode == "crop":
+        r = ImageOps.fit(im, (tw, th), Image.LANCZOS, centering=(0.5, 0.5))
+    elif mode == "pad":
+        r = ImageOps.pad(im, (tw, th), Image.LANCZOS, color=(0, 0, 0))
+    else:
+        r = im.resize((tw, th), Image.LANCZOS)
+    s = max(tw / w, th / h)
+    p = out / f"{name}_{tw}x{th}.png"; r.save(p)
+    print(f"{p}  배율 {s:.2f}x" + ("   ⚠ 확대 — 원본이 작다" if s &gt; 1.0 else ""))</code></pre>
+<pre><code>python3 /data/tools/prep_keyframe.py ~/photos/mug.jpg mug
+python3 /data/tools/prep_keyframe.py ~/photos/coast.jpg coast
+ls /data/comfy/input/kf/        # ComfyUI의 Load Image 목록에 kf/mug_1280x720.png 처럼 보인다</code></pre>
+<p>맨 위 계산기로 각 사진이 얼마나 잘리는지 미리 보고, 피사체가 잘리면 원본을 직접 잘라 다시 돌립니다.</p></div></div>
+
+<div class="step"><div class="n">2</div><div><h4>I2V 14B 랩 표준 워크플로</h4>
+<p>Browse Templates → Video → Wan2.2 14B I2V를 열어 6편 7장 규칙으로 개조합니다. 7편 제목에 더해 Load Image에 <code>[IN] image</code>, WanImageToVideo에 <code>[IN] i2v</code>를 붙입니다. [IN] i2v의 width·height를 832×480, length 33, 이미지는 <code>kf/mug_832x480.png</code>, 시드 42 fixed. 7편 계산기에서 I2V 모드로 전환 지점(shift 8 · 20스텝 → 10)을 확인하고 두 샘플러에 반영합니다. <code>08_wan22-14b_i2v</code>로 저장하고 Export (API).</p></div></div>
+
+<div class="step"><div class="n">3</div><div><h4>sweep.py v2 — 긴 값(프롬프트·파일명)도 쓸 수 있게</h4>
+<pre><code># /data/tools/sweep.py  (v2 — 7편 버전과 호환)
+# 사용: python3 sweep.py 워크플로.api.json "제목1,제목2" 입력이름 값1,값2   또는   ... 입력이름 @값목록.txt (한 줄에 하나)
+import json, sys, copy, re, time, uuid, urllib.request, urllib.error
+URL = "http://127.0.0.1:8188"
+src, titles, key, spec = sys.argv[1], sys.argv[2].split(","), sys.argv[3], sys.argv[4]
+vals = [l for l in open(spec[1:], encoding="utf-8").read().splitlines() if l.strip()] if spec.startswith("@") else spec.split(",")
+base = json.load(open(src))
+def find(wf, t):
+    for v in wf.values():
+        if v.get("_meta", {}).get("title") == t: return v
+    sys.exit(f"제목 '{t}' 노드가 없습니다")
+def cast(v):
+    for f in (int, float):
+        try: return f(v)
+        except ValueError: pass
+    return v
+jobs = []
+for i, v in enumerate(vals):
+    wf = copy.deepcopy(base)
+    for t in titles: find(wf, t)["inputs"][key] = cast(v)
+    slug = re.sub(r"[^A-Za-z0-9._=-]+", "_", str(v))[:40].strip("_")
+    find(wf, "[OUT] video")["inputs"]["filename_prefix"] = f"sweep/{key}/{i:02d}_{slug}"
+    body = json.dumps({"prompt": wf, "client_id": str(uuid.uuid4())}).encode()
+    try:
+        r = urllib.request.urlopen(urllib.request.Request(URL + "/prompt", body, {"Content-Type": "application/json"}))
+    except urllib.error.HTTPError as e:
+        sys.exit(e.read().decode()[:1500])
+    jobs.append((i, v, json.load(r)["prompt_id"])); print(f"queued {i:02d} {key} = {str(v)[:60]}")
+def dur(h):
+    m = {t: d.get("timestamp") for t, d in h.get("status", {}).get("messages", []) if isinstance(d, dict)}
+    a, b = m.get("execution_start"), m.get("execution_success")
+    return f"{(b - a) / 1000:.0f}s" if a is not None and b is not None else "?"
+done = set()
+while len(done) &lt; len(jobs):
+    for i, v, pid in jobs:
+        if pid in done: continue
+        h = json.load(urllib.request.urlopen(f"{URL}/history/{pid}"))
+        if pid in h:
+            done.add(pid); print(f"done {i:02d}  실행 {dur(h[pid])}  {h[pid].get('status', {}).get('status_str')}")
+    time.sleep(5)</code></pre>
+<p>바뀐 점: 값을 파일에서 읽을 수 있고(<code>@파일</code>, 프롬프트처럼 쉼표가 든 값용), 출력 파일명 앞에 번호가 붙습니다. 7편 명령은 그대로 동작합니다. 과제 1(7편)에서 만든 연동 옵션이 있다면 함께 옮기세요.</p>
+<p><strong>프롬프트 실험</strong> — 6장의 나쁜 예·좋은 예와 그 중간(움직임 + 약간의 장면 묘사)을 한 줄씩 <code>prompts_mug.txt</code>에 적고:</p>
+<pre><code>cd /data/lab/workflows/api
+python3 /data/tools/sweep.py 08_wan22-14b_i2v.api.json "[IN] positive" text @prompts_mug.txt</code></pre>
+<p>세 결과를 7편의 콘택트 시트·나란히 재생으로 비교합니다. 장면을 다시 묘사한 프롬프트에서 첫 프레임 이후 제품 형태·색이 "프롬프트 쪽으로" 미끄러지는지 봅니다.</p></div></div>
+
+<div class="step"><div class="n">4</div><div><h4>첫 프레임 품질 실험 — 깨짐은 움직인다</h4>
+<pre><code>cd /data/comfy/input/kf
+python3 - &lt;&lt;'PY'
+from PIL import Image, ImageFilter
+im = Image.open("mug_832x480.png")
+im.save("mug_q15.jpg", quality=15)                                       # 강한 JPEG 압축
+im.filter(ImageFilter.GaussianBlur(2.5)).save("mug_blur.png")             # 초점 안 맞음
+im.resize((416, 240)).resize((832, 480), Image.BICUBIC).save("mug_up2x.png")  # 작은 원본을 2배 확대한 것
+PY
+printf "kf/mug_832x480.png\nkf/mug_q15.jpg\nkf/mug_blur.png\nkf/mug_up2x.png\n" &gt; /data/lab/workflows/api/imgs_mug.txt
+cd /data/lab/workflows/api &amp;&amp; python3 /data/tools/sweep.py 08_wan22-14b_i2v.api.json "[IN] image" image @imgs_mug.txt</code></pre>
+<p>원본 대비 세 결과에서 깨짐·흐림이 영상 전체로 이어지는지, 움직이면서 더 눈에 띄는지 봅니다. 이 결과 네 개를 고객에게 "왜 원본 고해상도 사진이 필요한가"를 설명하는 자료로 보관해 두면 실무에서 쓸모가 있습니다.</p></div></div>
+
+<div class="step"><div class="n">5</div><div><h4>5B TI2V vs 14B I2V</h4>
+<p>6편의 <code>06_wan22-5b_t2v</code>를 복사해 <code>08_wan22-5b_i2v</code>로 저장하고, Load Image(<code>[IN] image</code>, kf/mug_1280x704.png)를 Wan22ImageToVideoLatent의 start_image에 연결합니다. 같은 "좋은 예" 프롬프트로:</p>
+<ul>
+<li>5B · 1280×704 · 121프레임(24fps 5초)</li>
+<li>14B I2V · 832×480 · 81프레임(16fps 5초)</li>
+</ul>
+<p>두 결과의 실행 시간을 적고, 아래 채점표(첫 프레임 충실도 포함 5항목)로 평가합니다. "이 제품 영상은 5B로 충분한가"에 대한 내 기준을 한 줄로 남깁니다.</p></div></div>
+
+<div class="step"><div class="n">6</div><div><h4>키프레임 생성과 FLF2V</h4>
+<ol>
+<li>(모델이 없다면) <code>plans/qwen-image.json</code>에 Qwen-Image bf16·VAE와 Qwen-Image-Edit-2511 bf16을 적고 5편 fetch.py로 받습니다. 텍스트 인코더는 5편에서 받은 qwen_2.5_vl_7b를 그대로 씁니다.</li>
+<li>Browse Templates → Image → Qwen-Image로 1664×928 키프레임을 만듭니다. 예: <em>"A modern office lobby with a closed glass door, morning light, wide shot, photorealistic"</em>. 마음에 드는 한 장을 <code>lobby_start</code>로 prep_keyframe.py에 통과시킵니다.</li>
+<li>Qwen-Image-Edit 템플릿에 그 이미지를 넣고 "Open the glass door halfway. Keep everything else exactly the same." 같은 단일 변화 지시로 끝 프레임을 만들어 <code>lobby_end</code>로 저장합니다.</li>
+<li>Browse Templates → Video → Wan2.2 14B FLF2V를 열어 랩 표준으로 개조(<code>[IN] start</code>, <code>[IN] end</code>, <code>[IN] flf</code>)하고 <code>08_wan22-14b_flf2v</code>로 저장. 832×480 · 49프레임과 81프레임으로 각각 실행합니다. 프롬프트는 "The glass door slowly swings open, the camera stays still".</li>
+<li>비교 실험: 끝 프레임을 편집 결과 대신 Qwen-Image로 <strong>새로 생성한</strong> "문이 열린 로비"로 바꿔 한 번 더 돌려 봅니다. 4장의 "모핑"이 어떻게 생기는지 눈으로 확인하는 실험입니다.</li>
+</ol>
+<p>모델 교체(Qwen ↔ Wan)가 일어나므로 8장 조언대로 키프레임 작업을 먼저 몰아서 끝낸 뒤 영상 작업으로 넘어갑니다.</p></div></div>
+
+<div class="step"><div class="n">7</div><div><h4>최종본 — 제품 I2V 720p 5초</h4>
+<p>실습 3~5의 결과로 설정을 확정하고, <code>kf/mug_1280x720.png</code> · 1280×720 · 81프레임으로 시드 2개를 큐에 넣습니다(7편 추정기로 예상 시간 기록). 채점 후 최종본·워크플로 세 개(I2V 14B, I2V 5B, FLF2V)·키프레임·프롬프트 파일을 커밋합니다.</p>
+<pre><code>mkdir -p /data/lab/keyframes &amp;&amp; cp /data/comfy/input/kf/*.png /data/lab/keyframes/
+cp /data/tools/{prep_keyframe,sweep}.py /data/lab/tools/
+cd /data/lab &amp;&amp; git add -A &amp;&amp; git commit -qm "8편: I2V·FLF2V 워크플로 + 키프레임 v1"</code></pre></div></div>
+
+<div class="prose"><h3>랩 일지 · 채점표</h3></div>
+<div class="tbl-wrap">
+<table class="journal" id="journal">
+<thead><tr><th>측정</th><th>값</th><th>메모</th></tr></thead>
+<tbody>
+<tr><td>키프레임 원본 → 배율 · 잘림 비율</td><td><input data-k="kf"></td><td><input data-k="kfn"></td></tr>
+<tr><td>I2V 14B 480p 33f 기준 시간</td><td><input data-k="b"></td><td><input data-k="bn"></td></tr>
+<tr><td>프롬프트 3종 비교 (장면 묘사 vs 변화 묘사)</td><td><input data-k="pr"></td><td><input data-k="prn"></td></tr>
+<tr><td>첫 프레임 품질 실험 (q15 / blur / up2x)</td><td><input data-k="q"></td><td><input data-k="qn"></td></tr>
+<tr><td>5B 1280×704 121f 시간 vs 14B 832×480 81f 시간</td><td><input data-k="cmp"></td><td><input data-k="cmpn"></td></tr>
+<tr><td>Qwen-Image 키프레임 1장 시간 · Edit 1장 시간</td><td><input data-k="qi"></td><td><input data-k="qin"></td></tr>
+<tr><td>FLF2V 49f vs 81f · 편집 끝 프레임 vs 새로 생성한 끝 프레임</td><td><input data-k="flf"></td><td><input data-k="flfn" placeholder="모핑 여부"></td></tr>
+<tr><td>최종 720p 81f 실제 시간 vs 예측</td><td><input data-k="fin"></td><td><input data-k="finn"></td></tr>
+</tbody>
+</table>
+</div>
+<div class="tbl-wrap" style="margin-top:14px">
+<table class="journal rubric" id="rubric">
+<thead><tr><th>결과물</th><th>첫 프레임 충실도</th><th>프롬프트 준수</th><th>모션</th><th>일관성</th><th>디테일</th><th>합계</th></tr></thead>
+<tbody>
+<tr><td>5B I2V 1280×704</td><td><input data-k="r1a" type="number" min="1" max="5"></td><td><input data-k="r1b" type="number" min="1" max="5"></td><td><input data-k="r1c" type="number" min="1" max="5"></td><td><input data-k="r1d" type="number" min="1" max="5"></td><td><input data-k="r1e" type="number" min="1" max="5"></td><td class="sum">—</td></tr>
+<tr><td>14B I2V 832×480</td><td><input data-k="r2a" type="number" min="1" max="5"></td><td><input data-k="r2b" type="number" min="1" max="5"></td><td><input data-k="r2c" type="number" min="1" max="5"></td><td><input data-k="r2d" type="number" min="1" max="5"></td><td><input data-k="r2e" type="number" min="1" max="5"></td><td class="sum">—</td></tr>
+<tr><td>FLF2V (편집 끝 프레임)</td><td><input data-k="r3a" type="number" min="1" max="5"></td><td><input data-k="r3b" type="number" min="1" max="5"></td><td><input data-k="r3c" type="number" min="1" max="5"></td><td><input data-k="r3d" type="number" min="1" max="5"></td><td><input data-k="r3e" type="number" min="1" max="5"></td><td class="sum">—</td></tr>
+<tr><td>최종 14B I2V 1280×720</td><td><input data-k="r4a" type="number" min="1" max="5"></td><td><input data-k="r4b" type="number" min="1" max="5"></td><td><input data-k="r4c" type="number" min="1" max="5"></td><td><input data-k="r4d" type="number" min="1" max="5"></td><td><input data-k="r4e" type="number" min="1" max="5"></td><td class="sum">—</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<!-- ===================== 10 ===================== -->
+<section id="s10">
+<div class="sec-head"><span class="sec-num">10장</span><h2>트러블슈팅 — I2V·FLF2V에서 만나는 10가지</h2></div>
+<details class="ts"><summary>영상이 시작 이미지를 무시하고 전혀 다른 장면으로 나온다</summary><div class="bd">T2V 모델 파일(t2v_high/low)을 로드했거나, Load Image가 WanImageToVideo의 start_image에 연결되지 않았거나, KSampler의 positive·negative가 WanImageToVideo를 거치지 않고 Text Encode에서 바로 연결되어 있습니다(2장 연결 방식). 이미지 조건은 CONDITIONING 안에 실려 갑니다.</div></details>
+<details class="ts"><summary>첫 프레임이 원본보다 확대·이동되어 있다 / 가장자리가 잘렸다</summary><div class="bd">이미지 크기와 노드의 width·height가 다릅니다. 노드가 내부에서 맞추는 방식이 내 의도와 다를 수 있습니다. prep_keyframe.py로 정확히 같은 크기를 미리 만들어 넣습니다.</div></details>
+<details class="ts"><summary>첫 몇 프레임만 원본과 같고 금세 색·형태가 바뀐다</summary><div class="bd">프롬프트가 이미지와 다른 것을 묘사하고 있습니다(6장). 변화만 쓰고, "the product does not change shape" 같은 고정 문구를 넣어 봅니다. CFG가 높으면 프롬프트 쪽으로 더 끌려갑니다 — 낮춰 봅니다.</div></details>
+<details class="ts"><summary>제품 로고·글자가 꿈틀거린다</summary><div class="bd">작은 글자는 영상 모델이 정확히 유지하기 어렵습니다. 글자가 크게 보이도록 구도를 바꾸거나, 카메라를 고정하고 움직임을 줄이거나, 후반 합성으로 로고를 덮습니다(22편). 1080p 이상 업스케일(12편)도 도움이 됩니다.</div></details>
+<details class="ts"><summary>FLF2V 중간에 피사체가 녹아내리듯 변한다 (모핑)</summary><div class="bd">두 프레임의 차이가 너무 큽니다(4장 표). 끝 프레임을 편집 모델로 시작 프레임에서 만들고, 변화를 하나로 줄이고, 길이를 늘립니다.</div></details>
+<details class="ts"><summary>FLF2V 마지막 프레임이 끝 이미지와 다르다</summary><div class="bd">끝 이미지의 크기·종횡비가 시작 이미지와 다르거나, end_image 소켓이 비어 있거나, length가 4n+1이 아니라 마지막 잠재 프레임 위치가 어긋났습니다. 두 이미지를 같은 prep_keyframe 크기로.</div></details>
+<details class="ts"><summary>세로 사진을 넣었더니 영상이 옆으로 누워 있다</summary><div class="bd">EXIF 회전 태그. prep_keyframe.py는 <code>exif_transpose</code>로 처리합니다. 다른 도구로 만든 이미지라면 실제 픽셀 방향을 확인합니다.</div></details>
+<details class="ts"><summary>투명 배경 PNG를 넣었더니 배경이 검거나 이상한 색</summary><div class="bd">알파 채널. RGB로 변환하며 원하는 배경색을 직접 깝니다(prep_keyframe.py는 흰 배경). 제품 누끼 사진은 배경을 의도적으로 정해 넣는 편이 결과가 좋습니다.</div></details>
+<details class="ts"><summary>Qwen-Image와 Wan을 오갈 때마다 첫 실행이 매우 느리다</summary><div class="bd">두 세트를 동시에 상주시킬 수 없어 교체 로드가 반복됩니다(8장). 단계를 나누거나, 한쪽을 fp8 변형으로.</div></details>
+<details class="ts"><summary>Wan 2.1용 I2V 워크플로를 열었더니 clip_vision 모델을 찾는다</summary><div class="bd">2.1 I2V는 CLIP Vision(clip_vision_h)을 썼습니다. 2.2 I2V-A14B 템플릿을 새로 여는 것이 가장 깔끔합니다. 꼭 2.1 워크플로를 쓰려면 5편 매니페스트에 clip_vision_h를 추가해 받습니다.</div></details>
+</section>
+
+<!-- ===================== 11 ===================== -->
+<section id="s11">
+<div class="sec-head"><span class="sec-num">11장</span><h2>용어 사전 (8편 추가분)</h2></div>
+<input class="gloss-search" id="glossSearch" type="search" placeholder="용어 검색 (예: FLF2V, 모핑, EXIF)" aria-label="용어 검색">
+<div class="gloss" id="gloss"></div>
+</section>
+
+<!-- ===================== 12 ===================== -->
+<section id="s12">
+<div class="sec-head"><span class="sec-num">12장</span><h2>자가 점검 퀴즈</h2></div>
+<div class="prose"><p class="lead">12문항. 10개 이상이면 9편(LTX-2.3: 오디오까지 한 번에)으로 갑니다.</p></div>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<!-- ===================== 13 ===================== -->
+<section id="s13">
+<div class="sec-head"><span class="sec-num">13장</span><h2>과제 — 9편 전에</h2></div>
+<div class="prose">
+<div class="task"><h4>과제 1 · 고객용 "사진 요청 가이드" 한 쪽</h4>
+<p>실습 4의 품질 실험 결과(원본·압축·흐림·확대 네 영상의 콘택트 시트)를 넣어, MSP 고객에게 보낼 "영상 제작용 사진 요청 가이드"를 한 쪽으로 씁니다: 해상도·종횡비·구도(움직일 공간)·배경·글자·파일 형식. 실무에서 가장 자주 쓰게 될 문서입니다.</p></div>
+<div class="task"><h4>과제 2 · 클립 이어 붙이기 예습</h4>
+<p>FLF2V 결과의 마지막 프레임을 추출(<code>ffmpeg -sseof -0.1 -i flf.mp4 -frames:v 1 last.png</code>)해, 그것을 시작 이미지로 다음 I2V를 한 번 더 돌립니다. 두 클립을 이어 재생했을 때 이음매가 보이는지, 색·밝기가 튀는지 기록합니다. 18편 "긴 영상 만들기"의 출발점입니다.</p></div>
+<div class="task"><h4>과제 3 · 9편 준비 — 소리가 있는 장면</h4>
+<p>9편 LTX-2.3은 영상과 오디오를 함께 만듭니다. 소리가 영상의 핵심인 장면 세 개를 구상해 프롬프트 초안을 적어 둡니다: ① 환경음(파도·빗소리) ② 행동음(발소리·문 닫힘) ③ 리듬(박수·드럼). 각 장면에서 "소리가 어느 순간 무엇과 맞아야 하는가"를 한 줄로 적습니다.</p></div>
+
+<div class="next"><h3>다음 편 예고 · 9편 LTX-2.3 — 오디오까지 한 번에</h3>
+<p style="margin:0">LTX-2.3의 영상·오디오 이중 스트림 구조, 통합 체크포인트와 Gemma 인코더 로드, 저해상도 생성 → 잠재 업스케일의 2단계 파이프라인, distilled와 dev의 선택, 4K·50fps 생성을 다룹니다. Wan과 같은 프롬프트로 속도·화질을 비교하고, 8편의 키프레임으로 LTX I2V도 시험합니다.</p></div>
+</div>
+</section>
+
+<footer>
+<div>PGX × ComfyUI 고화질 동영상 생성 실습 가이드 · 8편 / 22편 · 2026년 10월 기준. 템플릿 노드 구성·기본값·파일명은 ComfyUI 버전과 재포장 저장소 갱신에 따라 바뀔 수 있습니다. 이미지 모델 라이선스는 원 저장소에서 확인하세요.</div>
+</footer>
+</main>
+
+<script>
+/* ---------- theme ---------- */
+(function(){
+  const root=document.documentElement, btn=document.getElementById('themeBtn');
+  let t='dark'; try{t=localStorage.getItem('pgx-theme')||'dark'}catch(e){}
+  apply(t);
+  btn.addEventListener('click',()=>{t=(t==='dark')?'light':'dark'; apply(t); try{localStorage.setItem('pgx-theme',t)}catch(e){}});
+  function apply(v){root.setAttribute('data-theme',v); btn.textContent=(v==='dark')?'☾ 다크':'☀ 라이트';}
+})();
+/* ---------- progress + nav ---------- */
+(function(){
+  const bar=document.getElementById('progress'), links=[...document.querySelectorAll('#topnav a')];
+  const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+  function upd(){const h=document.documentElement; bar.style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%';
+    let cur=0; secs.forEach((s,i)=>{if(s&&s.getBoundingClientRect().top<140)cur=i}); links.forEach((a,i)=>a.classList.toggle('on',i===cur));}
+  addEventListener('scroll',upd,{passive:true}); upd();
+})();
+/* ---------- keyframe fit calculator ---------- */
+(function(){
+  const el=id=>document.getElementById(id), svg=el('k_svg');
+  function upd(){
+    let w=Math.max(1,+el('k_w').value||1), h=Math.max(1,+el('k_h').value||1);
+    let [tw,th]=el('k_t').value.split(',').map(Number); const m=el('k_m').value;
+    const as=w/h, at=tw/th;
+    const BW=500,BH=230, ox=10, oy=10;
+    let html='', scale, cut='없음', judge=[];
+    if(m==='pad'){
+      // target box drawn, source fitted inside
+      const f=Math.min(BW/at,BH); const TW=f*at, TH=f; const tx=ox+(BW-TW)/2, ty=oy+(BH-TH)/2;
+      scale=Math.min(tw/w,th/h); const sw=w*scale/tw*TW, sh=h*scale/th*TH;
+      html+='<rect class="cut" x="'+tx+'" y="'+ty+'" width="'+TW+'" height="'+TH+'"/>';
+      html+='<rect class="src" x="'+(tx+(TW-sw)/2)+'" y="'+(ty+(TH-sh)/2)+'" width="'+sw+'" height="'+sh+'"/>';
+      html+='<rect class="crop" x="'+tx+'" y="'+ty+'" width="'+TW+'" height="'+TH+'"/>';
+      const padPct=(1-(sw*sh)/(TW*TH))*100; cut='여백 '+padPct.toFixed(0)+'%';
+      if(padPct>3) judge.push('검은 여백이 영상에 남음');
+    } else {
+      const f=Math.min(BW/as,BH); const SW=f*as, SH=f; const sx=ox+(BW-SW)/2, sy=oy+(BH-SH)/2;
+      html+='<rect class="src" x="'+sx+'" y="'+sy+'" width="'+SW+'" height="'+SH+'"/>';
+      if(m==='crop'){
+        scale=Math.max(tw/w,th/h);
+        let vw=SW, vh=SH; if(as>at){vw=SH*at;} else {vh=SW/at;}
+        const vx=sx+(SW-vw)/2, vy=sy+(SH-vh)/2;
+        if(vw<SW){html+='<rect class="cut" x="'+sx+'" y="'+sy+'" width="'+(vx-sx)+'" height="'+SH+'"/><rect class="cut" x="'+(vx+vw)+'" y="'+sy+'" width="'+(vx-sx)+'" height="'+SH+'"/>';}
+        if(vh<SH){html+='<rect class="cut" x="'+sx+'" y="'+sy+'" width="'+SW+'" height="'+(vy-sy)+'"/><rect class="cut" x="'+sx+'" y="'+(vy+vh)+'" width="'+SW+'" height="'+(vy-sy)+'"/>';}
+        html+='<rect class="crop" x="'+vx+'" y="'+vy+'" width="'+vw+'" height="'+vh+'"/>';
+        const c=(1-(vw*vh)/(SW*SH))*100; cut=(vw<SW?'좌우 ':vh<SH?'위아래 ':'')+c.toFixed(0)+'%';
+        if(c>25) judge.push('많이 잘림 — 피사체 위치 확인');
+      } else {
+        scale=Math.max(tw/w,th/h); const dist=Math.abs(as/at-1)*100;
+        html+='<rect class="crop" x="'+sx+'" y="'+sy+'" width="'+SW+'" height="'+SH+'"/>';
+        html+='<text x="'+(ox+BW/2)+'" y="'+(oy+BH/2)+'" text-anchor="middle">비율 왜곡 '+dist.toFixed(0)+'%</text>';
+        cut='없음 (왜곡 '+dist.toFixed(0)+'%)'; if(dist>5) judge.push('피사체가 늘어나거나 납작해짐');
+      }
+    }
+    html+='<text x="'+(ox+4)+'" y="'+(oy+BH+20)+'">원본 '+w+'×'+h+' → 목표 '+tw+'×'+th+'</text>';
+    svg.innerHTML=html;
+    el('k_scale').textContent=scale.toFixed(2)+'×'+(scale>1?' 확대':' 축소');
+    if(scale>1.5) judge.unshift('1.5배 넘는 확대 — 업스케일 먼저'); else if(scale>1) judge.unshift('약간 확대 — 흐려질 수 있음');
+    el('k_cut').textContent=cut; el('k_judge').textContent=judge.length?judge[0]:'양호';
+    el('k_judge').style.color=judge.length?'var(--amber)':'var(--mint)';
+  }
+  ['k_w','k_h','k_t','k_m'].forEach(id=>{el(id).addEventListener('input',upd); el(id).addEventListener('change',upd);}); upd();
+})();
+/* ---------- glossary ---------- */
+const GLOSS=[
+['I2V (Image-to-Video)','시작 이미지를 첫 프레임으로 고정하고 나머지를 생성하는 방식.','1장'],
+['조건 잠재 · 마스크','I2V 모델이 노이즈 잠재와 함께 받는 "주어진 프레임의 잠재"와 "어느 프레임이 주어졌는지" 표시. I2V 전용으로 학습된 모델이 필요한 이유.','1장'],
+['I2V-A14B','Wan 2.2의 이미지→영상 MoE 모델. T2V-A14B와 같은 구조, 다른 가중치. 전환 경계 0.900.','2장'],
+['WanImageToVideo','Wan I2V 잠재·조건 노드. positive·negative·vae·start_image를 받아 조건이 실린 positive·negative와 latent를 낸다.','2장'],
+['clip_vision_output','시작 이미지를 비전 인코더로 임베딩한 조건. Wan 2.1 I2V에서 쓰였고 2.2 I2V-A14B 템플릿에서는 쓰지 않는다.','2장'],
+['TI2V','텍스트·이미지 둘 다 입력으로 받는 단일 모델(Wan 2.2 5B). start_image 연결 여부로 T2V/I2V가 바뀐다.','3장'],
+['FLF2V (First-Last-Frame-to-Video)','첫 프레임과 끝 프레임 두 장을 주고 그 사이를 생성하는 방식.','4장'],
+['WanFirstLastFrameToVideo','FLF2V 잠재·조건 노드. start_image와 end_image를 받아 첫·마지막 잠재 프레임에 조건을 건다.','4장'],
+['모핑 (morphing)','두 이미지가 녹아내리듯 서로 변하는 효과. FLF2V에서 두 프레임 차이가 클 때 의도치 않게 생긴다.','4장'],
+['키프레임 (keyframe)','영상의 기준이 되는 정지 프레임. I2V의 시작, FLF2V의 시작·끝.','5·7장'],
+['crop · pad · stretch','종횡비가 다를 때 맞추는 세 방식. 가운데 잘라 채우기 / 여백 넣기 / 늘이기.','5장'],
+['EXIF 회전','휴대폰 사진이 실제 픽셀은 누워 있고 회전 태그로 세워 보이게 하는 방식. 그대로 넣으면 영상이 누울 수 있다.','5장'],
+['알파 채널','이미지의 투명도 정보. 영상 모델은 RGB만 다루므로 배경을 정해 합성해야 한다.','5장'],
+['Lanczos','고품질 이미지 리샘플링 필터. 축소 시 선명도를 잘 유지한다.','5·9장'],
+['변화 묘사 프롬프트','I2V에서 이미지 속 장면을 다시 묘사하지 않고 움직임·카메라·환경 변화만 쓰는 프롬프트 방식.','6장'],
+['Qwen-Image','Alibaba Qwen 팀의 20B 텍스트→이미지 모델. Apache 2.0. 텍스트 인코더로 Qwen2.5-VL 7B를 쓴다.','7장'],
+['Qwen-Image-Edit-2511','Qwen-Image 기반 이미지 편집 모델. 지시문으로 일부만 바꿔 일관된 끝 프레임을 만들 때 쓴다. Apache 2.0.','7장'],
+['학습 해상도','모델이 주로 학습한 해상도. 그 크기로 생성한 뒤 축소하는 편이 처음부터 다른 크기로 만드는 것보다 낫다.','7장'],
+['단계 분리 (staging)','키프레임 생성과 영상 생성을 다른 시간대·다른 큐로 나눠 모델 교체 로드를 줄이는 운영 방식.','8장'],
+['첫 프레임 충실도','생성 영상이 시작 이미지의 형태·색·정체성을 얼마나 유지하는가. I2V 채점의 첫 항목.','9장']
+];
+(function(){
+  const box=document.getElementById('gloss'), inp=document.getElementById('glossSearch');
+  function render(q){q=(q||'').trim().toLowerCase(); box.innerHTML=GLOSS.filter(g=>!q||(g[0]+g[1]).toLowerCase().includes(q)).map(g=>'<div class="gl"><b>'+g[0]+'</b><span>'+g[1]+'</span><i>→ '+g[2]+'</i></div>').join('')||'<div class="gl"><span>일치하는 용어가 없습니다.</span></div>';}
+  inp.addEventListener('input',()=>render(inp.value)); render('');
+})();
+/* ---------- quiz ---------- */
+const QUIZ=[
+['T2V-A14B 파일로 I2V를 할 수 없는 이유는?',['라이선스','I2V 모델은 이미지 잠재·마스크를 함께 받도록 따로 학습된 가중치라서','파일이 작아서','VAE가 달라서'],1,'구조는 같아도 입력 조건을 받는 방식이 다르게 학습되었습니다. 5B TI2V만 한 모델이 둘 다 합니다.'],
+['Wan 2.2 I2V-A14B의 전환 경계는?',['0.875','0.900','0.5','없다'],1,'T2V는 0.875. 이미지가 구도를 정해 주므로 high 전문가 몫이 조금 짧습니다.'],
+['shift 8 · 20스텝 · simple에서 I2V 권장 전환 스텝은?',['8','10','12','15'],1,'σ(9)≈0.907, σ(10)≈0.889. 템플릿의 10/10이 I2V에서는 정확히 맞습니다.'],
+['I2V 워크플로에서 KSampler의 positive를 Text Encode에서 바로 연결하면?',['더 빠르다','이미지 조건이 빠져 시작 이미지를 무시한 결과가 나온다','에러 없이 동일','CFG가 꺼진다'],1,'이미지 조건은 WanImageToVideo를 거친 CONDITIONING에 실립니다.'],
+['Wan 2.2 5B로 I2V를 하려면?',['별도 I2V 파일을 받는다','Wan22ImageToVideoLatent의 start_image에 이미지를 연결한다','CLIP Vision을 추가한다','불가능하다'],1,'TI2V 단일 모델이 start_image 연결 여부로 동작을 바꿉니다.'],
+['FLF2V가 가장 자연스럽게 나오는 두 프레임은?',['완전히 다른 장소','같은 장소·조명에서 요소 하나만 다른 두 장','세로 한 장 + 가로 한 장','흑백 + 컬러'],1,'차이가 크면 모핑이 생깁니다. 편집 모델로 시작 프레임에서 끝 프레임을 만들면 가장 좋습니다.'],
+['4032×3024(4:3) 사진을 1280×720으로 가운데 잘라 채우면?',['좌우가 잘린다','위아래가 잘린다','아무것도 안 잘린다','늘어난다'],1,'4:3이 16:9보다 세로가 길어 위아래 약 25%가 잘립니다. 맨 위 계산기로 확인.'],
+['I2V 프롬프트로 더 좋은 것은?',['이미지 속 물건·배경을 자세히 다시 묘사','무엇이 어떻게 움직이고 카메라가 어디로 가는지 묘사','"high quality"만','빈 프롬프트'],1,'장면 묘사를 반복하면 이미지와 충돌해 형태가 미끄러질 수 있습니다.'],
+['작은 원본을 2배 확대해 시작 이미지로 쓰면?',['영상 모델이 디테일을 복원해 준다','흐림이 5초 내내 유지되고 움직이며 더 눈에 띈다','속도가 빨라진다','차이 없다'],1,'I2V는 첫 프레임이 품질 상한입니다. 확대가 필요하면 업스케일 모델을 먼저 씁니다.'],
+['Qwen-Image의 텍스트 인코더로 5편에서 이미 받은 파일은?',['umt5_xxl','gemma_3_12B_it','qwen_2.5_vl_7b','byt5_small'],2,'HunyuanVideo 1.5용으로 받은 Qwen2.5-VL 7B를 그대로 씁니다.'],
+['Qwen-Image 세트와 Wan I2V 14B 세트를 bf16으로 동시에 상주시키면?',['문제없다','합계가 128GB에 육박해 한쪽을 내리고 올리는 교체가 반복된다','속도가 2배','자동으로 fp8이 된다'],1,'키프레임 단계와 영상 단계를 나눠 운영합니다.'],
+['고객 영상에 쓸 키프레임을 FLUX 계열로 만들 때 먼저 확인할 것은?',['해상도','변형별 라이선스(dev 계열은 비상업 등)','파일 크기','fps'],1,'같은 이름 계열이라도 변형마다 라이선스가 다릅니다. 원 저장소에서 확인하세요.']
+];
+(function(){
+  const box=document.getElementById('quiz'), sc=document.getElementById('score'); let answered=0, correct=0;
+  box.innerHTML=QUIZ.map((q,i)=>'<div class="qz" data-i="'+i+'"><div class="qq">Q'+(i+1)+'. '+q[0]+'</div><div class="op">'+q[1].map((o,j)=>'<button data-j="'+j+'">'+o+'</button>').join('')+'</div><div class="ex">'+q[3]+'</div></div>').join('');
+  box.querySelectorAll('.qz').forEach(z=>{const i=+z.dataset.i; z.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{if(z.classList.contains('done'))return; z.classList.add('done'); const j=+b.dataset.j; const ok=j===QUIZ[i][2]; b.classList.add(ok?'right':'wrong'); if(!ok)z.querySelector('button[data-j="'+QUIZ[i][2]+'"]').classList.add('right'); answered++; if(ok)correct++; sc.textContent=answered<QUIZ.length?correct+' / '+answered+' 정답':'최종 '+correct+' / '+QUIZ.length+(correct>=10?' — 9편으로 갈 준비가 됐습니다.':' — 1장·4장·5장을 한 번 더 읽고 가세요.');}));});
+})();
+/* ---------- journal + rubric ---------- */
+(function(){
+  document.querySelectorAll('#journal input, #rubric input').forEach(c=>{const k='pgx08-'+c.dataset.k; try{c.value=localStorage.getItem(k)||''}catch(e){} c.addEventListener('input',()=>{try{localStorage.setItem(k,c.value)}catch(e){} sums();});});
+  function sums(){document.querySelectorAll('#rubric tbody tr').forEach(tr=>{let s=0,n=0; tr.querySelectorAll('input').forEach(i=>{if(i.value){s+=+i.value;n++;}}); tr.querySelector('.sum').textContent=n?s+' / 25':'—';});}
+  sums();
+})();
+</script>
+</body>
+</html>

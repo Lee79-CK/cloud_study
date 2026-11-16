@@ -1,0 +1,981 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>13편 · 프레임 보간과 출력 — PGX × ComfyUI 고화질 동영상 생성 실습 가이드</title>
+<style>
+:root{
+  --bg:#0e1020; --bg2:#141733; --panel:#1a1e3f; --panel2:#222756; --line:#2e3470;
+  --text:#e8eaff; --muted:#9aa0cf; --faint:#6a709f;
+  --violet:#9d8bff; --cyan:#4fd6ee; --amber:#ffbf5c; --mint:#5fe4ad; --rose:#ff7aa2;
+  --violet-dim:rgba(157,139,255,.14); --cyan-dim:rgba(79,214,238,.14); --amber-dim:rgba(255,191,92,.14); --mint-dim:rgba(95,228,173,.14); --rose-dim:rgba(255,122,162,.14);
+  --code-bg:#0a0c1a; --shadow:0 10px 30px rgba(0,0,0,.35);
+  color-scheme:dark;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+:root[data-theme="light"]{
+  --bg:#f5f6fc; --bg2:#ffffff; --panel:#ffffff; --panel2:#eef0fb; --line:#d6daf3;
+  --text:#1b1e3a; --muted:#4f557f; --faint:#8b90b8;
+  --violet:#5b47d6; --cyan:#0a8fa8; --amber:#b86f00; --mint:#108a5c; --rose:#c8336a;
+  --violet-dim:rgba(91,71,214,.10); --cyan-dim:rgba(10,143,168,.10); --amber-dim:rgba(184,111,0,.10); --mint-dim:rgba(16,138,92,.10); --rose-dim:rgba(200,51,106,.10);
+  --code-bg:#1b1e3a; --shadow:0 10px 30px rgba(40,50,120,.10);
+  color-scheme:light;
+}
+*{box-sizing:inherit}
+html{scroll-behavior:smooth; scroll-padding-top:calc(72px + env(safe-area-inset-top,0px))}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto} *{transition:none!important; animation:none!important}}
+body{margin:0; background:var(--bg); color:var(--text); font-family:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,-apple-system,sans-serif; font-size:16.5px; line-height:1.72; word-break:keep-all; overflow-wrap:anywhere}
+a{color:var(--cyan)}
+code,pre,kbd{font-family:ui-monospace,"SF Mono",Menlo,Consolas,"D2Coding",monospace; font-size:.92em}
+code{background:var(--panel2); padding:.12em .4em; border-radius:5px}
+pre{background:var(--code-bg); color:#dfe3ff; padding:16px 18px; border-radius:12px; overflow-x:auto; line-height:1.55; border:1px solid var(--line)}
+pre code{background:none; padding:0}
+h1,h2,h3,h4{line-height:1.3; letter-spacing:-.01em; margin:0}
+h2{font-size:1.75rem; margin:0 0 10px}
+h3{font-size:1.22rem; margin:34px 0 10px}
+h4{font-size:1.05rem; margin:22px 0 8px; color:var(--muted)}
+p{margin:0 0 14px}
+ul,ol{margin:0 0 14px; padding-left:22px}
+li{margin:4px 0}
+strong{color:var(--text)}
+hr{border:0; border-top:1px solid var(--line); margin:38px 0}
+
+/* top bar */
+.topbar{position:sticky; top:env(safe-area-inset-top,0px); z-index:50; background:color-mix(in srgb,var(--bg) 86%,transparent); backdrop-filter:blur(12px); border-bottom:1px solid var(--line)}
+body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); z-index:60; background:var(--bg)}
+.topbar-in{max-width:1180px; margin:0 auto; padding:10px 20px; display:flex; align-items:center; gap:14px}
+.series{font-size:.86rem; color:var(--muted); white-space:nowrap}
+.series b{color:var(--violet); font-weight:600}
+.topnav{display:flex; gap:4px; overflow-x:auto; flex:1; scrollbar-width:none}
+.topnav::-webkit-scrollbar{display:none}
+.topnav a{font-size:.84rem; color:var(--muted); text-decoration:none; padding:6px 10px; border-radius:8px; white-space:nowrap}
+.topnav a:hover,.topnav a.on{background:var(--panel2); color:var(--text)}
+.theme-btn{border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:999px; padding:6px 12px; cursor:pointer; font-size:.84rem; display:flex; gap:6px; align-items:center}
+.progress{height:3px; background:linear-gradient(90deg,var(--violet),var(--cyan),var(--mint)); width:0; transition:width .15s}
+
+/* layout */
+.wrap{max-width:1180px; margin:0 auto; padding:0 20px}
+.prose{max-width:820px}
+section{padding:60px 0 20px}
+.sec-head{display:flex; align-items:baseline; gap:14px; margin-bottom:22px; flex-wrap:wrap}
+.sec-num{font-size:.9rem; color:var(--faint); font-variant-numeric:tabular-nums}
+.lead{font-size:1.12rem; color:var(--muted)}
+
+/* hero */
+.hero{padding:54px 0 30px; display:grid; grid-template-columns:1.05fr .95fr; gap:40px; align-items:center}
+.hero h1{font-size:clamp(1.9rem,3.4vw,2.9rem); font-weight:800; letter-spacing:-.02em}
+.hero .sub{color:var(--muted); font-size:1.1rem; margin-top:14px}
+.meta{display:flex; gap:10px; flex-wrap:wrap; margin-top:20px}
+.pill{font-size:.82rem; padding:5px 11px; border-radius:999px; border:1px solid var(--line); color:var(--muted); background:var(--panel)}
+.pill.v{border-color:var(--violet); color:var(--violet); background:var(--violet-dim)}
+.pill.c{border-color:var(--cyan); color:var(--cyan); background:var(--cyan-dim)}
+.pill.m{border-color:var(--mint); color:var(--mint); background:var(--mint-dim)}
+.pill.a{border-color:var(--amber); color:var(--amber); background:var(--amber-dim)}
+.denoise{background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px; box-shadow:var(--shadow)}
+.denoise canvas{width:100%; aspect-ratio:16/9; border-radius:12px; display:block; background:#000}
+.denoise .ctl{display:flex; gap:12px; align-items:center; margin-top:12px; font-size:.9rem; color:var(--muted)}
+.denoise input[type=range]{flex:1; accent-color:var(--cyan)}
+.denoise .tc{font-family:ui-monospace,Menlo,monospace; color:var(--cyan); min-width:150px; text-align:right}
+
+/* cards & boxes */
+.grid{display:grid; gap:16px}
+.g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px}
+.card h4{margin:0 0 8px; color:var(--text); font-size:1.02rem}
+.card p{margin:0; color:var(--muted); font-size:.95rem}
+.card.v{border-top:3px solid var(--violet)} .card.c{border-top:3px solid var(--cyan)} .card.a{border-top:3px solid var(--amber)} .card.m{border-top:3px solid var(--mint)} .card.r{border-top:3px solid var(--rose)}
+.callout{border-left:4px solid var(--cyan); background:var(--cyan-dim); padding:14px 18px; border-radius:0 12px 12px 0; margin:18px 0}
+.callout.warn{border-color:var(--amber); background:var(--amber-dim)}
+.callout.tip{border-color:var(--mint); background:var(--mint-dim)}
+.callout.key{border-color:var(--violet); background:var(--violet-dim)}
+.callout b:first-child{display:block; margin-bottom:4px}
+.callout p:last-child{margin:0}
+.term{border-bottom:1px dashed var(--violet); cursor:help; color:var(--text)}
+
+/* tables */
+.tbl{width:100%; border-collapse:collapse; font-size:.93rem; margin:14px 0 22px}
+.tbl th,.tbl td{padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top}
+.tbl th{color:var(--muted); font-weight:600; background:var(--panel2)}
+.tbl tr:hover td{background:var(--panel)}
+.tbl-wrap{overflow-x:auto}
+.ok{color:var(--mint)} .no{color:var(--rose)} .so{color:var(--amber)}
+
+/* pipeline */
+.pipe{display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin:18px 0}
+.stage{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 12px; cursor:pointer; text-align:center; position:relative; transition:transform .12s, border-color .12s}
+.stage:hover{transform:translateY(-2px)}
+.stage.on{border-color:currentColor; background:var(--panel2)}
+.stage .ic{font-size:1.5rem}
+.stage .nm{font-weight:700; margin-top:6px; font-size:.95rem}
+.stage .ds{font-size:.78rem; color:var(--muted); margin-top:2px}
+.stage::after{content:"›"; position:absolute; right:-11px; top:50%; transform:translateY(-50%); color:var(--faint); font-size:1.3rem}
+.stage:last-child::after{display:none}
+.stage.s1{color:var(--violet)} .stage.s2{color:var(--violet)} .stage.s3{color:var(--cyan)} .stage.s4{color:var(--amber)} .stage.s5{color:var(--mint)} .stage.s6{color:var(--mint)}
+.stage-detail{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; min-height:120px}
+.stage-detail h4{margin:0 0 8px; color:var(--text)}
+
+/* calculators */
+.calc{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px 22px; margin:18px 0; box-shadow:var(--shadow)}
+.calc h4{margin:0 0 14px; color:var(--text); font-size:1.08rem}
+.calc .row{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px}
+.calc label{display:block; font-size:.82rem; color:var(--muted); margin-bottom:4px}
+.calc input,.calc select{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 10px; font-size:.95rem}
+.calc .out{margin-top:16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px}
+.kpi{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:12px 14px}
+.kpi .l{font-size:.78rem; color:var(--muted)} .kpi .n{font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums} .kpi .s{font-size:.78rem; color:var(--faint)}
+.kpi.v .n{color:var(--violet)} .kpi.c .n{color:var(--cyan)} .kpi.a .n{color:var(--amber)} .kpi.m .n{color:var(--mint)} .kpi.r .n{color:var(--rose)}
+.note{font-size:.84rem; color:var(--faint); margin-top:10px}
+.bars{margin-top:14px}
+.bar{display:grid; grid-template-columns:140px 1fr 70px; gap:10px; align-items:center; font-size:.88rem; margin:6px 0}
+.bar .tr{height:14px; background:var(--bg2); border-radius:7px; overflow:hidden; border:1px solid var(--line); position:relative}
+.bar .fl{height:100%; border-radius:7px; background:linear-gradient(90deg,var(--violet),var(--cyan))}
+.bar .fl.over{background:linear-gradient(90deg,var(--amber),var(--rose))}
+.bar .nv{text-align:right; font-variant-numeric:tabular-nums; color:var(--muted)}
+
+/* model cards */
+.model{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px; display:flex; flex-direction:column; gap:10px}
+.model .nm{font-size:1.25rem; font-weight:800}
+.model .by{color:var(--muted); font-size:.88rem}
+.model ul{margin:4px 0 0; padding-left:18px; font-size:.92rem}
+.model li{margin:3px 0}
+.model .tag{align-self:flex-start; font-size:.78rem; padding:3px 9px; border-radius:999px}
+.model.wan .tag{background:var(--violet-dim); color:var(--violet)} .model.ltx .tag{background:var(--cyan-dim); color:var(--cyan)} .model.hy .tag{background:var(--amber-dim); color:var(--amber)}
+
+/* chooser */
+.chooser .q{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 16px}
+.chooser button{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:999px; padding:7px 13px; cursor:pointer; font-size:.9rem}
+.chooser button.on{background:var(--violet); border-color:var(--violet); color:#fff}
+.chooser .res{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:8px}
+
+/* use cases */
+.uc{display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:14px}
+.uc .card{display:flex; flex-direction:column; gap:6px}
+.uc .who{font-size:.8rem; color:var(--faint)}
+.uc .why{font-size:.88rem; color:var(--muted); border-top:1px dashed var(--line); padding-top:8px; margin-top:4px}
+
+/* roadmap accordion */
+.lvl{border:1px solid var(--line); border-radius:14px; margin:10px 0; background:var(--panel); overflow:hidden}
+.lvl summary{cursor:pointer; padding:14px 18px; font-weight:700; display:flex; justify-content:space-between; align-items:center; list-style:none}
+.lvl summary::-webkit-details-marker{display:none}
+.lvl summary::after{content:"+"; color:var(--faint); font-size:1.3rem}
+.lvl[open] summary::after{content:"−"}
+.lvl .ep{padding:0 18px 14px; display:grid; gap:8px}
+.ep div{display:grid; grid-template-columns:44px 1fr; gap:10px; font-size:.93rem}
+.ep div span:first-child{color:var(--faint); font-variant-numeric:tabular-nums}
+.ep div.now span{color:var(--mint)} .ep div.now span:first-child{font-weight:700}
+
+/* glossary */
+.gloss-search{width:100%; max-width:420px; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:1rem; margin:8px 0 16px}
+.gloss{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px}
+.gl{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px}
+.gl b{display:block; margin-bottom:4px} .gl span{font-size:.9rem; color:var(--muted)} .gl i{display:block; font-size:.8rem; color:var(--faint); font-style:normal; margin-top:6px}
+
+/* quiz */
+.qz{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin:12px 0}
+.qz .qq{font-weight:700; margin-bottom:10px}
+.qz .op{display:grid; gap:8px}
+.qz .op button{text-align:left; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 14px; cursor:pointer; font-size:.95rem}
+.qz .op button:hover{border-color:var(--violet)}
+.qz .op button.right{border-color:var(--mint); background:var(--mint-dim)}
+.qz .op button.wrong{border-color:var(--rose); background:var(--rose-dim)}
+.qz .ex{margin-top:10px; font-size:.92rem; color:var(--muted); display:none}
+.qz.done .ex{display:block}
+.score{font-size:1.1rem; font-weight:700; margin-top:14px}
+
+/* checklist */
+.chk label{display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px dashed var(--line); cursor:pointer}
+.chk input{margin-top:5px; accent-color:var(--mint)}
+.task{background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--mint); border-radius:0 14px 14px 0; padding:16px 20px; margin:14px 0}
+.task h4{margin:0 0 8px; color:var(--text)}
+
+footer{padding:50px 0 70px; color:var(--faint); font-size:.86rem; border-top:1px solid var(--line); margin-top:40px}
+.next{background:linear-gradient(135deg,var(--violet-dim),var(--cyan-dim)); border:1px solid var(--line); border-radius:16px; padding:22px 24px; margin-top:30px}
+.next h3{margin:0 0 8px}
+
+@media (max-width:980px){
+  .hero{grid-template-columns:1fr}
+  .g3,.g4{grid-template-columns:repeat(2,1fr)}
+  .pipe{grid-template-columns:repeat(3,1fr)} .stage::after{display:none}
+}
+@media (max-width:640px){
+  body{font-size:15.5px}
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  .pipe{grid-template-columns:repeat(2,1fr)}
+  .bar{grid-template-columns:100px 1fr 60px}
+  section{padding:44px 0 10px}
+  .series{display:none}
+}
+/* ep2 extras */
+.soc{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px; box-shadow:var(--shadow)}
+.soc svg{width:100%; height:auto; display:block}
+.soc .blk{cursor:pointer}
+.soc .blk rect{transition:stroke-width .12s}
+.soc .blk:hover rect{stroke-width:3}
+.spec{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px}
+.spec .card{display:flex; flex-direction:column; gap:4px}
+.spec .card .v{font-size:1.25rem; font-weight:800; color:var(--text)}
+.spec .card .k{font-size:.8rem; color:var(--faint)}
+.cmd{display:grid; grid-template-columns:1fr; gap:8px; margin:12px 0}
+.cmd pre{margin:0}
+.cmd .why{font-size:.86rem; color:var(--muted); padding:0 4px 8px}
+.step{display:grid; grid-template-columns:40px 1fr; gap:14px; margin:18px 0}
+.step .n{width:34px; height:34px; border-radius:50%; background:var(--violet-dim); color:var(--violet); font-weight:800; display:flex; align-items:center; justify-content:center; border:1px solid var(--violet)}
+.step h4{margin:4px 0 8px; color:var(--text)}
+.journal{width:100%; border-collapse:collapse; font-size:.9rem}
+.journal td,.journal th{border:1px solid var(--line); padding:8px 10px}
+.journal th{background:var(--panel2); color:var(--muted); text-align:left}
+.journal input{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px}
+/* ep3 extras */
+.path{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:18px 0}
+.path .card{position:relative}
+.path .card .hd{font-size:1.15rem; font-weight:800; margin-bottom:6px}
+.path .card ul{margin:8px 0 0; padding-left:18px; font-size:.92rem; color:var(--muted)}
+.gen textarea{width:100%; min-height:460px; background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:14px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.5; resize:vertical}
+.copy{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:8px; padding:6px 12px; cursor:pointer; font-size:.84rem; margin-top:8px}
+.ts{border:1px solid var(--line); border-radius:12px; background:var(--panel); margin:10px 0; overflow:hidden}
+.ts summary{padding:12px 16px; cursor:pointer; font-weight:600; list-style:none; display:flex; gap:10px; align-items:center}
+.ts summary::-webkit-details-marker{display:none}
+.ts summary code{background:var(--rose-dim); color:var(--rose)}
+.ts .bd{padding:0 16px 14px; font-size:.93rem; color:var(--muted)}
+.ts .bd pre{margin:8px 0 0}
+@media (max-width:760px){.path{grid-template-columns:1fr}}
+/* ep4 extras */
+.stack{display:flex; flex-direction:column; gap:6px; margin-top:6px}
+.calc label.layer{display:flex; font-size:.9rem; color:var(--text); margin:0}
+.calc .layer input{width:auto; padding:0}
+.layer{display:flex; align-items:center; gap:10px; background:var(--bg2); border:1px solid var(--line); border-radius:10px; padding:9px 12px; cursor:pointer; font-size:.9rem; user-select:none}
+.layer input{accent-color:var(--cyan)}
+.layer.on{border-color:var(--cyan); background:var(--cyan-dim)}
+.layer .rk{margin-left:auto; font-size:.76rem; padding:2px 8px; border-radius:999px}
+.rk.lo{background:var(--mint-dim); color:var(--mint)} .rk.md{background:var(--amber-dim); color:var(--amber)} .rk.hi{background:var(--rose-dim); color:var(--rose)}
+.meter{height:16px; background:var(--bg2); border:1px solid var(--line); border-radius:8px; overflow:hidden; margin:4px 0 10px}
+.meter>div{height:100%; background:linear-gradient(90deg,var(--violet),var(--cyan),var(--mint)); transition:width .2s}
+.split{display:flex; height:34px; border-radius:10px; overflow:hidden; border:1px solid var(--line); margin:8px 0 4px}
+.split>div{display:flex; align-items:center; justify-content:center; font-size:.78rem; color:#fff; white-space:nowrap; overflow:hidden; transition:flex-grow .2s}
+.legend{display:flex; gap:14px; flex-wrap:wrap; font-size:.82rem; color:var(--muted)}
+.legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:middle}
+.ts{border:1px solid var(--line); border-radius:12px; background:var(--panel); margin:10px 0; overflow:hidden}
+.ts summary{padding:12px 16px; cursor:pointer; font-weight:600; list-style:none}
+.ts summary::-webkit-details-marker{display:none}
+.ts summary code{background:var(--rose-dim); color:var(--rose)}
+.ts .bd{padding:0 16px 14px; font-size:.93rem; color:var(--muted)}
+.ts .bd pre{margin:8px 0 0}
+.opt{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:16px 0}
+.opt .card .hd{font-weight:800; font-size:1.05rem; margin-bottom:4px}
+.opt .card .tg{font-size:.78rem; color:var(--faint); margin-bottom:8px}
+@media (max-width:900px){.opt{grid-template-columns:1fr}}
+/* ep5 extras */
+.tree{background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.6; overflow-x:auto; white-space:pre}
+.tree .d{color:#8fd3ff} .tree .c{color:#7a80b0}
+.planner .grp{border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:8px 0; background:var(--bg2)}
+.planner .grp h5{margin:0 0 6px; font-size:.95rem}
+.planner label.it{display:flex; gap:8px; align-items:center; font-size:.88rem; color:var(--text); margin:3px 0}
+.planner label.it input{width:auto; padding:0}
+.planner label.it span.sz{margin-left:auto; color:var(--faint); font-variant-numeric:tabular-nums}
+.trust{display:inline-block; font-size:.76rem; padding:2px 8px; border-radius:999px}
+.t1{background:var(--mint-dim); color:var(--mint)} .t2{background:var(--cyan-dim); color:var(--cyan)} .t3{background:var(--amber-dim); color:var(--amber)} .t4{background:var(--rose-dim); color:var(--rose)}
+/* ep6 extras */
+.graphbox{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; box-shadow:var(--shadow)}
+.graphbox svg{width:100%; height:auto; display:block}
+.graphbox .gn rect{fill:var(--bg2); stroke:var(--line); stroke-width:1.5; rx:9; transition:all .15s}
+.graphbox .gn{cursor:pointer}
+.graphbox .gn text{fill:var(--text); font-size:11.5px; font-family:inherit}
+.graphbox .gn text.t2{fill:var(--muted); font-size:9.5px}
+.graphbox .gn.sel rect{stroke:var(--violet); stroke-width:3}
+.graphbox .gn.run rect{fill:var(--amber-dim); stroke:var(--amber); stroke-width:2.5}
+.graphbox .gn.cache rect{opacity:.55}
+.graphbox path.e{fill:none; stroke-width:2.2; opacity:.85}
+.graphbox .ord{fill:var(--violet); font-size:10px; font-weight:700}
+.chips{display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 6px}
+.chips button{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:999px; padding:6px 11px; cursor:pointer; font-size:.84rem}
+.chips button.on{background:var(--amber); border-color:var(--amber); color:#1b1e3a}
+.twocol{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+.twocol pre{margin:0; font-size:.8rem; max-height:440px}
+.twocol h5{margin:0 0 6px; font-size:.9rem; color:var(--muted)}
+.kbd{display:inline-block; font-family:ui-monospace,Menlo,monospace; font-size:.82rem; padding:1px 7px; border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; background:var(--bg2)}
+.tdot{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle}
+@media (max-width:860px){.twocol{grid-template-columns:1fr}}
+/* ep7 extras */
+.plot{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:8px}
+.plot svg{width:100%; height:auto; display:block}
+.plot text{fill:var(--muted); font-size:11px; font-family:inherit}
+.plot .ax{stroke:var(--line); stroke-width:1}
+.plot .bd{stroke:var(--rose); stroke-width:1.5; stroke-dasharray:5 4}
+.plot .cur{fill:none; stroke-width:2.6}
+.plot .usr{stroke:var(--text); stroke-width:1.5; stroke-dasharray:3 3}
+.rubric td input{width:60px}
+/* ep8 extras */
+.frame{position:relative; background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:10px}
+.frame svg{width:100%; height:auto; display:block}
+.frame .src{fill:var(--cyan-dim); stroke:var(--cyan); stroke-width:2}
+.frame .crop{fill:none; stroke:var(--amber); stroke-width:2.5; stroke-dasharray:6 4}
+.frame .cut{fill:var(--rose-dim)}
+.frame text{fill:var(--muted); font-size:12px; font-family:inherit}
+/* ep9 extras */
+.flow{display:grid; grid-template-columns:repeat(7,1fr); gap:8px; margin:16px 0}
+.flow .stage::after{right:-9px}
+.flow .stage .ds{font-size:.74rem}
+.warnline{color:var(--rose); font-size:.86rem; margin-top:6px}
+@media (max-width:980px){.flow{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:640px){.flow{grid-template-columns:repeat(2,1fr)}}
+/* ep10 extras */
+.sc textarea{width:100%; min-height:130px; background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:12px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.55; resize:vertical}
+.sc input[type=text]{width:100%}
+.sc .warn{color:var(--amber); font-size:.86rem; margin:6px 0 0}
+.sc .wc{font-size:.8rem; color:var(--faint)}
+.vocab td:first-child{white-space:nowrap; font-weight:600}
+.vocab td code{white-space:nowrap}
+/* ep11 extras */
+.mbar{display:flex; height:30px; border-radius:9px; overflow:hidden; border:1px solid var(--line); background:var(--bg2); margin:8px 0 4px; position:relative}
+.mbar>div{display:flex; align-items:center; justify-content:center; font-size:.72rem; color:#fff; white-space:nowrap; overflow:hidden}
+.mbar .cap{position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--rose)}
+.chk2 label{display:inline-flex; gap:6px; align-items:center; margin:2px 12px 2px 0; font-size:.86rem; color:var(--text)}
+.chk2 input{width:auto}
+.np td input,.np td select{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 6px}
+.verdict{font-weight:800; font-size:1.05rem}
+/* ep12 extras */
+.rec{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-top:10px}
+.rec b.big{font-size:1.05rem}
+.rec ol{margin:6px 0 0; padding-left:20px; font-size:.9rem}
+/* ep13 extras */
+.gen textarea{width:100%; min-height:150px; background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:12px; font-family:ui-monospace,Menlo,monospace; font-size:.84rem; line-height:1.5; resize:vertical}
+.chk2 label{display:inline-flex; gap:6px; align-items:center; margin:2px 12px 2px 0; font-size:.86rem; color:var(--text)}
+.chk2 input{width:auto}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="series"><a href="pgx-comfyui-video-index.html" title="전체 목차" style="color:inherit;text-decoration:none">☰ 목차</a> · <b>PGX × ComfyUI</b> 고화질 동영상 생성 실습 · 13편 / 22편</div>
+    <nav class="topnav" id="topnav">
+      <a href="#s1">왜 보간</a><a href="#s2">보간 모델</a><a href="#s3">fps 수학</a><a href="#s4">실패 장면</a><a href="#s5">슬로모션</a><a href="#s6">코덱</a><a href="#s7">색공간</a><a href="#s8">오디오</a><a href="#s9">납품 점검</a><a href="#s10">실습</a><a href="#s11">트러블슈팅</a><a href="#s12">용어</a><a href="#s13">퀴즈</a><a href="#s14">과제</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" aria-label="테마 전환">☾ 다크</button>
+  </div>
+  <div class="progress" id="progress"></div>
+</div>
+
+<main class="wrap">
+
+<header class="hero">
+  <div>
+    <div class="meta" style="margin:0 0 18px">
+      <span class="pill v">Level 3 · 고화질 심화</span><span class="pill">13편 / 22편</span><span class="pill">읽기 70분 + 실습 반나절</span>
+    </div>
+    <h1>프레임 보간과 출력<br>매끄럽게, 그리고 제대로 내보내기</h1>
+    <p class="sub">Wan 14B는 16fps로 생성됩니다. 빠른 움직임은 끊겨 보이고, 납품처는 24·30·60fps를 원합니다. 이 편의 전반부는 프레임 보간(RIFE·FILM·GIMM-VFI)으로 프레임을 만들어 넣는 법과 슬로모션, 그리고 보간이 실패하는 장면입니다. 후반부는 지금까지의 모든 품질을 지키거나 망치는 마지막 단계, 인코딩입니다. 코덱·CRF·비트 깊이, 그리고 대부분이 모르고 지나치는 색공간(BT.709)과 범위, 오디오 음량, 메타데이터 제거까지 납품 기준으로 정리합니다.</p>
+    <div class="meta">
+      <span class="pill c">RIFE · FILM · GIMM-VFI</span><span class="pill c">H.264 · H.265 · AV1 · ProRes</span><span class="pill c">BT.709 · limited range</span><span class="pill m">deliver.sh · 납품 검증</span>
+    </div>
+  </div>
+  <div class="calc" id="fCalc" style="margin:0">
+    <h4>fps·보간 계획기</h4>
+    <div class="row">
+      <div><label>원본 fps</label><select id="f_src"><option>16</option><option>24</option><option>25</option><option>30</option></select></div>
+      <div><label>원본 프레임</label><input type="number" id="f_n" value="81"></div>
+      <div><label>목적</label><select id="f_mode"><option value="smooth">같은 길이, 더 매끄럽게</option><option value="slow">슬로모션</option></select></div>
+      <div><label>목표 fps (매끄럽게) / 느리게 배수 (슬로모션)</label><select id="f_tgt"></select></div>
+      <div><label>해상도</label><select id="f_res"><option value="1280,720">1280×720</option><option value="1920,1080" selected>1920×1080</option><option value="3840,2160">3840×2160</option></select></div>
+      <div><label>보간 모델</label><select id="f_m"><option value="0.01">RIFE (빠름)</option><option value="0.06">FILM</option><option value="0.1">GIMM-VFI (복잡한 움직임)</option></select></div>
+    </div>
+    <div class="out">
+      <div class="kpi c"><div class="l">보간 배수</div><div class="n" id="f_mul">—</div><div class="s" id="f_how"></div></div>
+      <div class="kpi v"><div class="l">출력 프레임 · 재생 fps</div><div class="n" id="f_out" style="font-size:1.05rem">—</div></div>
+      <div class="kpi a"><div class="l">길이</div><div class="n" id="f_dur" style="font-size:1.05rem">—</div><div class="s" id="f_aud"></div></div>
+      <div class="kpi m"><div class="l">보간 시간 (가정 계수)</div><div class="n" id="f_t">—</div></div>
+    </div>
+    <p class="note">보간은 연속한 두 프레임 사이에 (배수−1)장을 만들어 넣으므로 출력은 (원본−1)×배수+1장입니다. 정수 배수가 가장 깨끗하고, 정수가 아니면 임의 시점 보간이 필요합니다(3장).</p>
+  </div>
+</header>
+
+<div class="prose">
+<div class="callout key"><b>이 편을 마치면</b>
+<ul style="margin:0">
+<li>프레임 보간의 원리(움직임 추정 → 이동 → 합성)와 RIFE·FILM·GIMM-VFI·ffmpeg 보간의 차이를 설명할 수 있다</li>
+<li>원본 fps·목표 fps에서 보간 배수·출력 프레임·길이·오디오 처리를 계산하고, 정수가 아닌 변환을 다룰 수 있다</li>
+<li>보간이 실패하는 장면을 알아보고 모델·매개변수로 대처할 수 있다</li>
+<li>보간 슬로모션을 만들고 오디오를 알맞게 처리할 수 있다</li>
+<li>코덱·컨테이너·CRF·프리셋·비트 깊이·크로마 서브샘플링을 납품 용도에 맞게 고를 수 있다</li>
+<li>RGB → YUV 변환의 색 행렬(BT.601·BT.709)과 범위(limited·full)를 지정·태깅해 색이 바뀌지 않게 할 수 있다</li>
+<li>오디오 음량을 맞추고, 워크플로 메타데이터를 지우고, 납품 파일을 스크립트로 검증할 수 있다</li>
+</ul></div>
+</div>
+
+<!-- ===================== 1 ===================== -->
+<section id="s1">
+<div class="sec-head"><span class="sec-num">1장</span><h2>왜 프레임 보간인가</h2></div>
+<div class="prose">
+<p class="lead">영화는 24fps, 방송·웹은 25·30fps, 스포츠·게임·고주사율 사이니지는 50·60fps입니다. Wan 14B의 16fps는 그 어느 것도 아닙니다. 그대로 두면 빠른 움직임이 뚝뚝 끊겨(저더) 보이고, 단순히 프레임을 반복하거나 빼서 fps를 맞추면 움직임이 고르지 않게 됩니다.</p>
+<p>프레임 보간은 두 프레임 사이의 움직임(광학 흐름)을 추정하고, 두 프레임을 그 중간 시점으로 각각 이동시킨 뒤 합쳐 <strong>존재하지 않던 중간 프레임</strong>을 만듭니다. 생성 모델로 더 많은 프레임을 만드는 것(11편: 길이 2배 = 어텐션 4배)보다 훨씬 싸므로, "생성은 네이티브 fps로, 매끄러움은 보간으로"가 12편의 "생성은 네이티브 해상도로, 고해상도는 업스케일로"와 짝을 이루는 원칙입니다.</p>
+<div class="callout"><b>12편의 순서 다시</b>
+<p>생성 → (2-pass) → 업스케일 → <strong>보간</strong> → 인코딩. 업스케일 비용은 프레임 수에 비례하므로 보간 전에 하고, 보간 모델은 가벼워 고해상도에서도 상대적으로 쌉니다. 다만 4K 보간은 메모리(출력 IMAGE가 배수만큼 커짐)를 11편 예산기로 확인합니다.</p></div>
+</div>
+</section>
+
+<!-- ===================== 2 ===================== -->
+<section id="s2">
+<div class="sec-head"><span class="sec-num">2장</span><h2>보간 모델 지도</h2></div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>방법</th><th>원리</th><th>속도</th><th>큰 움직임</th><th>임의 시점</th><th>ComfyUI</th></tr></thead>
+<tbody>
+<tr><td><strong>ffmpeg minterpolate</strong></td><td>블록 단위 움직임 추정 (전통 방식)</td><td class="so">CPU, 느린 편</td><td class="no">약함 — 블록·찢어짐</td><td class="ok">가능</td><td>— (기준선용)</td></tr>
+<tr><td><strong>RIFE</strong> (4.x)</td><td>신경망 중간 흐름 직접 추정</td><td class="ok">매우 빠름</td><td class="so">보통 — scale_factor로 보완</td><td class="ok">4.x는 가능</td><td>ComfyUI-Frame-Interpolation · RIFE VFI</td></tr>
+<tr><td><strong>FILM</strong></td><td>다중 스케일 특징 흐름, 큰 움직임에 강하게 학습</td><td class="so">중간</td><td class="ok">좋음</td><td class="so">재귀 분할</td><td>같은 팩 · FILM VFI</td></tr>
+<tr><td><strong>GIMM-VFI</strong></td><td>움직임을 연속 함수(암묵적 표현)로 모델링</td><td class="no">느림</td><td class="ok">좋음 — 복잡한 움직임</td><td class="ok">임의 시점에 강함</td><td>별도 노드 팩(ComfyUI-GIMM-VFI)</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<h3>RIFE VFI 노드의 주요 설정</h3>
+<ul>
+<li><code>multiplier</code>: 배수(2·3·4…). 출력 = (원본−1) × 배수 + 1장.</li>
+<li><code>ckpt_name</code>: RIFE 버전(4.7, 4.9 등). 최신이 항상 좋지는 않으니 실습 2에서 비교.</li>
+<li><code>scale_factor</code>: 흐름을 계산할 해상도 배율. 4K나 움직임이 큰 장면은 <strong>0.5</strong>로 낮추면 오히려 큰 움직임을 잘 잡고 빠름(4장).</li>
+<li><code>ensemble</code>: 정방향·역방향을 함께 계산해 평균 — 조금 느리고 조금 깨끗함.</li>
+<li><code>clear_cache_after_n_frames</code>: 소비자 GPU용 캐시 정리 주기. PGX에서는 크게 둬도 된다.</li>
+</ul>
+<div class="callout warn"><b>설치 시 확인할 것 (3·5편 규칙)</b>
+<p>보간 모델 가중치는 <code>.pth</code>(pickle) 배포가 많고, 노드 팩이 GitHub 릴리스 등에서 자동으로 받아 노드 폴더 안에 둡니다. 출처를 확인하고(5편 3장), 12편의 SeedVR2처럼 모델 폴더를 <code>/data/models</code>로 링크해 매니페스트에 기록합니다. 일부 모델은 cupy 같은 추가 의존성을 요구할 수 있으니 3편 5장 점검표대로 aarch64 휠 여부를 확인하고, 설치 후 <code>check.sh</code>.</p></div>
+</div>
+</section>
+
+<!-- ===================== 3 ===================== -->
+<section id="s3">
+<div class="sec-head"><span class="sec-num">3장</span><h2>fps 수학 — 정수 배수를 찾는다</h2></div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>원본</th><th>목표</th><th>방법</th><th>메모</th></tr></thead>
+<tbody>
+<tr><td>16 (Wan 14B)</td><td>48</td><td>× 3</td><td class="ok">가장 깔끔. 웹·사이니지에 48fps 그대로 납품 가능하면 이것</td></tr>
+<tr><td>16</td><td>32 · 64</td><td>× 2 · × 4</td><td>64fps는 표준이 아님 — 납품 전에 60으로 바꿔야 함</td></tr>
+<tr><td>16</td><td>24 · 30 · 60</td><td>정수 아님 (1.5 · 1.875 · 3.75)</td><td class="so">임의 시점 보간(GIMM·RIFE 4.x)으로 목표 시점을 직접 계산하거나, × 4 → 64fps를 만들고 ffmpeg로 60fps 시점에 다시 보간</td></tr>
+<tr><td>24 (Wan 5B · LTX)</td><td>48 · 72</td><td>× 2 · × 3</td><td class="ok">깔끔</td></tr>
+<tr><td>24</td><td>60</td><td>× 2.5</td><td class="so">× 5 → 120fps 후 한 장 걸러 60fps (깔끔), 또는 임의 시점</td></tr>
+<tr><td>25</td><td>50</td><td>× 2</td><td class="ok">유럽 방송 규격</td></tr>
+<tr><td>30</td><td>60</td><td>× 2</td><td class="ok">깔끔</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<div class="callout warn"><b>하지 말아야 할 fps 변환</b>
+<p><code>ffmpeg -r 60</code>이나 <code>fps=60</code> 필터로 16fps를 60fps로 "맞추면" 프레임을 반복해 개수만 늘립니다. 매끄러워지지 않고, 반복 패턴이 3·4·4·4…처럼 고르지 않아 오히려 덜컥거림(저더)이 생깁니다. fps를 바꾸는 것은 항상 보간으로, 정수 배수로, 아니면 임의 시점으로.</p></div>
+
+<h3>길이와 오디오</h3>
+<p>"같은 길이, 더 매끄럽게"는 프레임 수와 재생 fps를 같은 배수로 늘리므로 길이가 그대로이고, LTX의 오디오(9편)도 그대로 맞습니다. Create Video의 fps를 <strong>원본 fps × 배수</strong>로 바꾸는 것만 기억하면 됩니다. 9편 5장의 "fps 두 곳 일치" 규칙에서 출력 쪽만 바꾸는 경우입니다.</p>
+</div>
+</section>
+
+<!-- ===================== 4 ===================== -->
+<section id="s4">
+<div class="sec-head"><span class="sec-num">4장</span><h2>보간이 실패하는 장면</h2></div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>장면</th><th>왜 실패하나</th><th>증상</th><th>대처</th></tr></thead>
+<tbody>
+<tr><td>가림·드러남 (손이 얼굴 앞을 지나감)</td><td>한쪽 프레임에만 있는 영역은 흐름으로 옮길 수 없다</td><td>경계가 녹거나 번짐</td><td>GIMM·FILM, ensemble</td></tr>
+<tr><td>아주 빠른 움직임</td><td>흐름 추정 범위를 넘는 이동</td><td>찢어짐, 두 겹 잔상</td><td>RIFE <code>scale_factor 0.5</code>, FILM/GIMM, 배수를 낮추기</td></tr>
+<tr><td>반복 무늬 (울타리·체크·창문 격자)</td><td>어느 기둥이 어느 기둥으로 갔는지 헷갈림</td><td>무늬가 출렁이거나 뒤로 감</td><td>배수를 낮추고 ensemble, 그래도 안 되면 그 구간은 보간 생략</td></tr>
+<tr><td>반사·투명·연기·물</td><td>여러 층이 다른 방향으로 움직임</td><td>뭉개짐</td><td>대개 눈에 덜 띔 — 확인 후 수용</td></tr>
+<tr><td>장면 전환·컷</td><td>두 장면 사이를 섞어 버림</td><td>디졸브 같은 이상한 중간 프레임</td><td>컷 지점에서 영상을 나눠 따로 보간(18편 클립 단위)</td></tr>
+<tr><td>화면 글자·UI</td><td>얇은 획이 흐름 추정에 약함</td><td>글자가 흔들림</td><td>글자는 후반 합성(22편)</td></tr>
+<tr><td><strong>생성 영상의 결함</strong></td><td>원본의 미세한 깜빡임·형태 변화를 "움직임"으로 해석해 이어 줌</td><td>원래 결함이 더 길고 부드럽게 퍼짐</td><td>원본 결함을 먼저 줄인다(7·12편). 보간은 결함을 고치지 않는다</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose"><p>실패 프레임 찾기는 12편의 PSNR 로그 방법이 그대로 통합니다. 정답 있는 실험(실습 2)에서 프레임별 PSNR이 유난히 낮은 곳이 보간 실패 지점입니다.</p></div>
+</section>
+
+<!-- ===================== 5 ===================== -->
+<section id="s5">
+<div class="sec-head"><span class="sec-num">5장</span><h2>보간 슬로모션</h2></div>
+<div class="prose">
+<p>보간으로 프레임을 N배 만들고 <strong>원본 fps 그대로</strong> 재생하면 N배 느린 영상이 됩니다. 24fps 5초를 × 4 보간해 24fps로 재생하면 20초짜리 슬로모션입니다.</p>
+<ul>
+<li><strong>한계</strong>: × 2~4가 무난합니다. 그 이상은 만들어진 프레임이 대부분이라 흐름 오류가 눈에 띕니다. 더 느리게 하려면 처음부터 프롬프트에 <code>slow motion</code>을 넣어 생성하고(10편), 그것을 다시 × 2~4.</li>
+<li><strong>오디오</strong>: 길이가 바뀌므로 원래 오디오는 맞지 않습니다. 선택지는 ① 오디오를 빼고 따로 음악·효과음을 입힌다 ② ffmpeg <code>atempo</code>로 늘린다(0.5배씩 이어 붙여 0.25배까지, 음질 저하) ③ 슬로모션 장면용 소리를 LTX로 다시 생성하는 프롬프트를 쓴다. 대부분 ①이 결과가 좋습니다.</li>
+<li><strong>모션 블러</strong>: 원래 생성 영상에 들어 있던 움직임 흐림이 보간 프레임에도 이어져, 슬로모션에서는 "흐린 채로 느린" 느낌이 될 수 있습니다. 빠른 셔터 느낌이 필요하면 프롬프트에 <code>crisp, fast shutter</code>를 넣어 생성합니다.</li>
+</ul>
+</div>
+</section>
+
+<!-- ===================== 6 ===================== -->
+<section id="s6">
+<div class="sec-head"><span class="sec-num">6장</span><h2>코덱·컨테이너·품질 설정</h2></div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>코덱</th><th>컨테이너</th><th>용도</th><th>장점</th><th>단점</th><th>ffmpeg</th></tr></thead>
+<tbody>
+<tr><td><strong>H.264</strong></td><td>mp4</td><td>웹·SNS·고객 미리보기 — 기본 납품</td><td>어디서나 재생</td><td>같은 화질에서 파일이 가장 큼, 10비트 지원이 약함</td><td><code>libx264</code></td></tr>
+<tr><td><strong>H.265 (HEVC)</strong></td><td>mp4 · mov</td><td>보관, 4K 납품, 10비트</td><td>H.264 대비 같은 화질에 30~50% 작음, 10비트</td><td>브라우저 재생 호환이 떨어짐. Apple 기기용은 <code>-tag:v hvc1</code></td><td><code>libx265</code></td></tr>
+<tr><td><strong>AV1</strong></td><td>mp4 · webm</td><td>웹 스트리밍 최적화</td><td>가장 작음</td><td>인코딩 느림, 구형 기기 재생 불가</td><td><code>libsvtav1</code></td></tr>
+<tr><td><strong>ProRes 422 HQ</strong></td><td>mov</td><td>편집 납품, 중간 마스터</td><td>편집 툴 표준, 화질 손실 거의 없음, 10비트 4:2:2</td><td>매우 큼 (1080p 30fps 약 200Mbps대)</td><td><code>prores_ks -profile:v 3</code></td></tr>
+<tr><td><strong>PNG 시퀀스 / FFV1</strong></td><td>폴더 · mkv</td><td>작업용 마스터</td><td>무손실</td><td>가장 큼</td><td><code>png</code> · <code>ffv1</code></td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<h3>품질을 정하는 손잡이</h3>
+<ul>
+<li><strong>CRF</strong>(품질 고정): 낮을수록 고화질·큰 파일. x264는 18이 "육안으로 거의 원본", 20~23이 일반 납품. x265·AV1은 같은 숫자라도 기준이 달라(대략 x265는 x264보다 4~6 높게 써도 비슷한 화질), 실습 6에서 내 영상으로 맞춥니다.</li>
+<li><strong>비트레이트 고정</strong>: 플랫폼이 비트레이트 상한을 정할 때만. AI 영상은 디테일·노이즈가 많아 같은 비트레이트에서 실사보다 블록이 잘 보입니다.</li>
+<li><strong>프리셋</strong>: <code>slow</code>는 <code>medium</code>보다 같은 CRF에서 파일이 작고 인코딩이 느립니다. PGX의 20코어 Arm CPU로 4K slow도 감당할 만합니다. 하드웨어 인코더(NVENC)는 빠르지만 같은 크기에서 화질이 낮은 편이고, GB10·ffmpeg 빌드에서의 지원 여부를 <code>ffmpeg -hide_banner -encoders | grep nvenc</code>로 먼저 확인합니다.</li>
+<li><strong>비트 깊이</strong>: AI 영상의 하늘·벽 같은 부드러운 그라데이션은 8비트에서 줄무늬(밴딩)가 생기기 쉽습니다. 보관·4K 납품은 <strong>10비트(H.265 <code>yuv420p10le</code>)</strong>. 웹 미리보기는 호환성 때문에 8비트 H.264.</li>
+<li><strong>크로마 서브샘플링</strong>: 4:2:0(납품 표준) / 4:2:2(편집용 ProRes). 색 해상도를 줄이는 것이므로, 빨간 글자·네온처럼 색 경계가 선명한 영상은 4:2:0에서 경계가 번질 수 있습니다.</li>
+</ul>
+</div>
+</section>
+
+<!-- ===================== 7 ===================== -->
+<section id="s7">
+<div class="sec-head"><span class="sec-num">7장</span><h2>색공간과 범위 — 조용히 색이 바뀌는 곳</h2></div>
+<div class="prose">
+<p class="lead">생성 모델과 ComfyUI는 RGB로 일합니다. 영상 코덱은 YUV(밝기 + 색차)로 저장합니다. RGB → YUV 변환에는 <strong>색 행렬</strong>(BT.601 또는 BT.709)과 <strong>범위</strong>(limited 16~235 또는 full 0~255)가 쓰이고, 재생기는 파일에 적힌 <strong>색 태그</strong>를 보고 거꾸로 변환합니다. 변환할 때 쓴 행렬과 재생기가 가정한 행렬이 다르면 색이 바뀝니다.</p>
+<h3>실제로 얼마나 바뀌나 — ffmpeg 기본값의 함정</h3>
+<p>ffmpeg로 RGB 이미지를 그냥 <code>-pix_fmt yuv420p</code>로 인코딩하면, HD 해상도여도 <strong>BT.601 행렬로 변환하고 색 태그는 남기지 않습니다</strong>. 그런데 재생기는 태그 없는 HD 영상을 BT.709로 가정합니다. 이 편을 쓰며 SMPTE 컬러바로 직접 측정한 결과:</p>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>인코딩</th><th>BT.601로 디코드했을 때 원본 대비</th><th>BT.709로 디코드했을 때 (일반 재생기)</th></tr></thead>
+<tbody>
+<tr><td>기본값 (<code>-pix_fmt yuv420p</code>만)</td><td>평균 0.5 · 최대 20 (압축 오차 수준)</td><td class="no">평균 3.9 · 최대 35 — 채도 높은 색이 눈에 띄게 달라짐</td></tr>
+<tr><td>BT.709로 변환 + 태그</td><td class="no">평균 4.0 · 최대 36</td><td class="ok">평균 0.5 · 최대 20</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<p>즉 "기본값으로 만든 파일은 일반 재생기에서 색이 다르게 보이고, 제대로 만든 파일은 태그를 무시하는 도구에서 다르게 보인다"는 것입니다. 해결은 두 가지를 <strong>함께</strong> 하는 것입니다: ① 변환할 때 BT.709 행렬을 명시하고 ② 그 사실을 태그로 적는다.</p>
+<pre><code># RGB 마스터(PNG 시퀀스) → BT.709 limited H.264
+ffmpeg -framerate 24 -i frames/%05d.png \
+  -vf "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p" \
+  -c:v libx264 -preset slow -crf 18 \
+  -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv out.mp4</code></pre>
+<h3>ComfyUI 출력은 어느 쪽인가 — 직접 확인한다</h3>
+<p>Save Video·VideoHelperSuite가 내부에서 ffmpeg를 어떻게 부르는지는 버전마다 다를 수 있습니다. 그래서 단정하지 않고 <strong>실습 5의 colorcheck.py</strong>로 내 환경을 확인합니다. 컬러바 PNG를 ComfyUI에서 영상으로 저장한 뒤, 두 행렬로 디코드해 원본과 가까운 쪽이 실제 변환 행렬입니다. 결과에 따라 deliver.sh의 <code>IN_MATRIX</code>를 정합니다.</p>
+<div class="callout"><b>가장 안전한 마스터 — PNG 시퀀스 + 별도 오디오</b>
+<p>ComfyUI에서 최종 마스터를 PNG 이미지 시퀀스(Save Image로 프레임 저장)와 오디오 파일(LTX는 오디오 저장 노드로 FLAC/WAV)로 내보내면, 색 변환이 deliver.sh 한 곳에서만 명시적으로 일어납니다. 4K 249프레임 PNG는 수 GB로 PGX 디스크에서 감당할 만합니다(5편 8장). 중간 단계 영상 파일은 12편 7장대로 고품질로.</p></div>
+<p>HDR(BT.2020·PQ·HLG)은 이 시리즈 범위 밖입니다. 생성 모델이 SDR로 학습되어 있어, HDR 납품이 필요하면 별도 색보정 작업이 필요합니다.</p>
+</div>
+</section>
+
+<!-- ===================== 8 ===================== -->
+<section id="s8">
+<div class="sec-head"><span class="sec-num">8장</span><h2>오디오 — 형식과 음량</h2></div>
+<div class="prose">
+<ul>
+<li><strong>형식</strong>: 웹·SNS 납품은 AAC 48kHz 192~320kbps. 편집 납품(ProRes mov)은 무압축 PCM 24비트. LTX 오디오를 별도 파일로 받았다면 FLAC/WAV로 보관합니다.</li>
+<li><strong>음량</strong>: 같은 영상이라도 소리 크기가 들쭉날쭉하면 품질이 낮아 보입니다. 표준은 통합 음량(LUFS)으로 맞춥니다 — 웹 스트리밍 약 −14 LUFS, 방송 −23 LUFS(EBU R128). ffmpeg <code>loudnorm</code> 필터로 맞추고, 정밀하게는 1차 측정 → 2차 보정의 2-pass를 씁니다(deliver.sh는 간단한 1-pass).</li>
+<li><strong>동기</strong>: 보간(3장)은 길이를 유지하므로 동기가 그대로입니다. 슬로모션(5장)은 오디오를 따로 처리합니다. 납품 전 verify_delivery.py로 영상·오디오 길이 차이를 확인합니다(0.1초 이내).</li>
+<li><strong>무음 트랙</strong>: Wan 결과처럼 소리가 없는 영상은 오디오 트랙 없이 납품하는 것이 기본입니다. 일부 플랫폼·편집 툴이 오디오 트랙을 요구하면 무음 트랙을 넣습니다(<code>-f lavfi -i anullsrc</code>).</li>
+</ul>
+</div>
+</section>
+
+<!-- ===================== 9 ===================== -->
+<section id="s9">
+<div class="sec-head"><span class="sec-num">9장</span><h2>납품 점검 — 메타데이터, faststart, 그리고 자동 검증</h2></div>
+<div class="prose">
+<h3>워크플로 메타데이터를 지운다</h3>
+<p>6편 6장에서 본 것처럼 ComfyUI 저장 노드는 워크플로(프롬프트·모델 경로·시드)를 파일 메타데이터에 넣을 수 있습니다. 고객에게 가는 파일에서는 지웁니다: <code>-map_metadata -1 -map_chapters -1</code>. 반대로 <strong>내부 보관용 마스터에는 남겨 두는 것</strong>이 재현에 유리합니다(5편 7장 매니페스트와 함께). 22편에서는 지운 자리에 C2PA 같은 "AI 생성" 표시를 넣는 문제를 다룹니다.</p>
+<h3>faststart</h3>
+<p>MP4는 목차(moov)가 파일 끝에 있으면 웹에서 전부 받기 전에 재생이 시작되지 않습니다. <code>-movflags +faststart</code>가 목차를 앞으로 옮깁니다. 웹 납품 필수.</p>
+</div>
+<div class="calc gen" id="eCalc">
+  <h4>ffmpeg 납품 명령 생성기</h4>
+  <div class="row">
+    <div><label>입력</label><select id="e_in"><option value="png">PNG 시퀀스 (RGB 마스터)</option><option value="vid601">영상 (BT.601로 변환된 ComfyUI 출력)</option><option value="vid709">영상 (BT.709 태그 있음)</option></select></div>
+    <div><label>용도</label><select id="e_use"><option value="web">웹·SNS (H.264 8bit)</option><option value="arch">보관·4K (H.265 10bit)</option><option value="av1">웹 최적화 (AV1)</option><option value="edit">편집 (ProRes 422 HQ)</option></select></div>
+    <div><label>fps</label><input type="number" id="e_fps" value="48"></div>
+    <div><label>품질</label><select id="e_q"><option value="hi">높음</option><option value="std" selected>표준</option></select></div>
+    <div><label>해상도</label><select id="e_res"><option value="1920,1080">1920×1080</option><option value="3840,2160" selected>3840×2160</option></select></div>
+    <div><label>길이 (초)</label><input type="number" id="e_sec" value="5"></div>
+  </div>
+  <div class="chk2" style="margin-top:8px">
+    <label><input type="checkbox" id="e_aud" checked> 오디오 포함 (외부 파일)</label>
+    <label><input type="checkbox" id="e_ln" checked> 음량 −14 LUFS</label>
+    <label><input type="checkbox" id="e_md" checked> 메타데이터 제거</label>
+  </div>
+  <textarea id="e_out" readonly style="margin-top:10px"></textarea>
+  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap"><button class="copy" id="e_copy">복사</button><span class="note" id="e_size" style="margin:0"></span></div>
+</div>
+<div class="prose">
+<p>매번 이 명령을 고르는 대신, 랩에서는 실습 7의 <code>deliver.sh</code>로 web·archive·edit 세 가지를 한 번에 만들고 <code>verify_delivery.py</code>로 점검합니다. 생성기는 각 옵션이 무엇을 하는지 보기 위한 도구입니다.</p>
+</div>
+</section>
+
+<!-- ===================== 10 ===================== -->
+<section id="s10">
+<div class="sec-head"><span class="sec-num">10장</span><h2>실습 — 보간 비교부터 납품 파일 검증까지</h2></div>
+
+<div class="step"><div class="n">1</div><div><h4>준비 — 보간 노드와 모델</h4>
+<ol>
+<li>Manager에서 <code>ComfyUI-Frame-Interpolation</code>(RIFE·FILM)과 GIMM-VFI 노드 팩을 설치 → 3편 <code>check.sh</code>.</li>
+<li>첫 실행 때 받아지는 모델 폴더(노드 팩 안의 체크포인트 폴더)를 확인하고, 12편 SeedVR2처럼 <code>/data/models/vfi/</code>로 옮겨 링크한 뒤 매니페스트에 기록합니다.</li>
+<li>보간 전용 워크플로: <code>[IN] video</code>(Load Video) → <code>[IN] vfi</code>(RIFE VFI) → <code>[IN] fps-out</code>(Create Video) → <code>[OUT] video</code>. <code>13_vfi_rife</code>로 저장·Export(API). FILM·GIMM 버전도 같은 제목 규칙으로.</li>
+</ol></div></div>
+
+<div class="step"><div class="n">2</div><div><h4>정답 있는 보간 실험 — 50fps에서 3장 중 2장을 지우고 되살리기</h4>
+<p>9편의 LTX 50fps 결과를 <code>gt50.mp4</code>로 둡니다. 3장마다 1장만 남겨(약 16.7fps) 보간 모델에게 사라진 2장을 되살리게 하고, 원본과 비교합니다.</p>
+<pre><code>ffmpeg -loglevel error -y -i gt50.mp4 -vf "select='not(mod(n\,3))',setpts=N/(50/3)/TB" -r 50/3 -an -c:v libx264 -crf 10 low.mp4
+# 기준선: ffmpeg 전통 보간
+ffmpeg -loglevel error -y -i low.mp4 -vf "minterpolate=fps=50:mi_mode=mci" -c:v libx264 -crf 10 up_minterp.mp4
+# ComfyUI: low.mp4 → RIFE / FILM / GIMM × 3, Create Video fps 50 → up_rife.mp4 · up_film.mp4 · up_gimm.mp4
+for f in up_*.mp4; do
+  n=$(ffprobe -v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 "$f")
+  echo "$f ($n frames)"
+  ffmpeg -hide_banner -i "$f" -i gt50.mp4 -lavfi "[0:v][1:v]psnr=stats_file=${f%.mp4}_psnr.log" -frames:v "$n" -f null - 2&gt;&amp;1 | grep Parsed_psnr
+done
+# 가장 나쁜 프레임 = 보간 실패 지점 후보 (12편과 같은 방법)
+awk '{for(i=1;i&lt;=NF;i++) if($i ~ /^psnr_avg:/){split($i,a,":"); print a[2], $1}}' up_rife_psnr.log | sort -g | head -5</code></pre>
+<p>남긴 프레임(3의 배수 번호)은 원본과 같으므로 PSNR이 높고, 만들어 넣은 프레임이 평균을 정합니다. 모델별 평균 PSNR·최저 프레임·처리 시간을 표로 만들고, 최저 프레임들을 열어 4장의 어느 유형인지 분류합니다.</p></div></div>
+
+<div class="step"><div class="n">3</div><div><h4>실전 — Wan 16fps를 48fps로</h4>
+<p>12편 과제 3에서 고른 클립(빠른 움직임 2, 느린 움직임 1)을 RIFE × 3(scale_factor 1.0과 0.5), GIMM × 3으로 보간하고 Create Video fps를 48로 저장합니다. 7편의 나란히 재생본으로 원본 16fps와 비교해 "끊김이 사라졌는가, 새로 생긴 결함은 없는가"를 기록합니다.</p>
+<pre><code>python3 /data/tools/sweep.py 13_vfi_rife.api.json "[IN] vfi" scale_factor 1.0,0.5</code></pre></div></div>
+
+<div class="step"><div class="n">4</div><div><h4>슬로모션과 오디오</h4>
+<p>LTX 24fps 사운드 클립을 RIFE × 4로 보간하고 Create Video fps를 <strong>24 그대로</strong> 두어 4배 슬로모션을 만듭니다(오디오 입력은 연결하지 않음). 그다음 오디오 처리 두 가지를 비교합니다.</p>
+<pre><code># ① 오디오를 0.25배로 늘려 붙이기 (atempo는 0.5~2.0 범위라 두 번 이어 붙인다)
+ffmpeg -loglevel error -y -i ltx_clip.mp4 -vn -af "atempo=0.5,atempo=0.5" slow_audio.wav
+ffmpeg -loglevel error -y -i slow_video.mp4 -i slow_audio.wav -map 0:v -map 1:a -c:v copy -c:a aac -shortest slow_atempo.mp4
+# ② 오디오 없이 두고 별도 음악·효과음을 입힌다 (보통 이쪽이 낫다)</code></pre></div></div>
+
+<div class="step"><div class="n">5</div><div><h4>색 테스트 — 내 ComfyUI는 어떤 행렬로 저장하나</h4>
+<pre><code>ffmpeg -loglevel error -y -f lavfi -i "smptehdbars=size=1280x720" -frames:v 1 /data/comfy/input/bars.png
+# ComfyUI: Load Image(bars.png) → Repeat Image Batch(24) → Create Video(24fps) → Save Video  → bars_core.mp4
+#          같은 IMAGE → VideoHelperSuite Video Combine (h264-mp4)                           → bars_vhs.mp4
+python3 /data/tools/colorcheck.py /data/comfy/input/bars.png bars_core.mp4
+python3 /data/tools/colorcheck.py /data/comfy/input/bars.png bars_vhs.mp4</code></pre>
+<pre><code># /data/tools/colorcheck.py   사용: python3 colorcheck.py 원본.png 영상.mp4
+# 원본 RGB 이미지로 만든 영상을 BT.601·BT.709 두 해석으로 디코드해 원본과 비교 → 내 도구가 어떤 색 행렬로 변환했는지 알아낸다
+import subprocess, sys, tempfile, os
+import numpy as np
+from PIL import Image
+ref = np.asarray(Image.open(sys.argv[1]).convert("RGB")).astype(np.float32)
+H, W = ref.shape[:2]; res = {}
+for m in ("bt601", "bt709"):
+    with tempfile.TemporaryDirectory() as td:
+        out = os.path.join(td, "f.png")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", sys.argv[2], "-frames:v", "1", "-vf",
+                        f"scale={W}:{H}:in_color_matrix={m}:in_range=tv,format=rgb24", out], check=True)
+        d = np.asarray(Image.open(out).convert("RGB")).astype(np.float32)
+    res[m] = (float(np.abs(d - ref).mean()), float(np.abs(d - ref).max()))
+    print(f"{m}로 해석: 평균 차이 {res[m][0]:5.2f}  최대 {res[m][1]:5.1f}")
+best = min(res, key=lambda k: res[k][0])
+tag = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=color_space",
+                      "-of", "csv=p=0", sys.argv[2]], capture_output=True, text=True).stdout.strip() or "태그 없음"
+print(f"→ 이 영상은 {best} 행렬로 변환되었습니다. 파일의 색 태그: {tag}")
+if best == "bt601": print("  HD 영상인데 BT.601이면 대부분의 플레이어가 BT.709로 해석해 색이 약간 바뀌어 보입니다 — deliver.sh에서 IN_MATRIX=bt601로 변환하세요")
+</code></pre>
+<p>결과(어느 행렬, 태그 유무)를 랩 일지에 적고, deliver.sh의 <code>IN_MATRIX</code> 기본값을 내 환경에 맞게 고칩니다. ComfyUI나 노드를 업데이트한 뒤에는 이 테스트를 다시 합니다.</p></div></div>
+
+<div class="step"><div class="n">6</div><div><h4>인코딩 비교 — 같은 4K 마스터, 다섯 가지 출력</h4>
+<p>12편의 4K 결과를 PNG 시퀀스 마스터로 저장해 두고, 9장 생성기 또는 아래 deliver.sh로 H.264(CRF 18·23), H.265 10비트(CRF 20·26), AV1, ProRes HQ를 만듭니다. 각 파일의 크기·인코딩 시간·마스터 대비 PSNR·SSIM(12편 8장 명령)을 표로 만들고, <strong>하늘·벽 같은 그라데이션에서 8비트와 10비트의 밴딩 차이</strong>를 확대해 봅니다. ffmpeg 빌드에 libvmaf가 있다면(<code>ffmpeg -hide_banner -filters | grep libvmaf</code>) VMAF도 함께 잽니다.</p></div></div>
+
+<div class="step"><div class="n">7</div><div><h4>납품 스크립트와 자동 검증</h4>
+<pre><code>#!/usr/bin/env bash
+# /data/tools/deliver.sh — 마스터에서 납품 파일 만들기
+# 사용: deliver.sh 입력 출력이름 [web|archive|edit|all] [오디오파일]
+#   입력: PNG 시퀀스 패턴("frames/%05d.png", FPS 환경 변수로 fps 지정) 또는 영상 파일
+#   IN_MATRIX: 영상 입력의 색 행렬 (bt601|bt709). ComfyUI 출력의 실제 값은 실습 5의 색 테스트로 확인 — 기본 bt601
+set -euo pipefail
+in="$1"; name="$2"; mode="${3:-web}"; ext_audio="${4:-}"
+FPS="${FPS:-24}"; IN_MATRIX="${IN_MATRIX:-bt601}"
+if [[ "$in" == *%* ]]; then
+  SRC=(-framerate "$FPS" -i "$in"); VF="scale=out_color_matrix=bt709:out_range=tv"          # RGB 입력 → BT.709 YUV
+else
+  SRC=(-i "$in"); VF="scale=in_color_matrix=${IN_MATRIX}:in_range=tv:out_color_matrix=bt709:out_range=tv"
+fi
+AIN=(); AMAP=()
+if [[ -n "$ext_audio" ]]; then AIN=(-i "$ext_audio"); AMAP=(-map 1:a:0)
+elif ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$in" 2&gt;/dev/null | grep -q .; then AMAP=(-map 0:a:0); fi
+TAGS=(-color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv)
+CLEAN=(-map_metadata -1 -map_chapters -1 -fflags +bitexact)
+aud(){ if [[ ${#AMAP[@]} -gt 0 ]]; then echo "$@"; else echo "-an"; fi; }
+run(){ echo "+ ffmpeg $*" &gt;&amp;2; ffmpeg -hide_banner -loglevel error -y "$@"; }
+web(){ run "${SRC[@]}" "${AIN[@]}" -map 0:v:0 "${AMAP[@]}" -vf "$VF,format=yuv420p" \
+  -c:v libx264 -preset slow -crf 18 -profile:v high "${TAGS[@]}" \
+  $(aud -c:a aac -b:a 256k -ar 48000 -af loudnorm=I=-14:TP=-1.5:LRA=11) \
+  "${CLEAN[@]}" -movflags +faststart -shortest "${name}_web.mp4"; }
+archive(){ run "${SRC[@]}" "${AIN[@]}" -map 0:v:0 "${AMAP[@]}" -vf "$VF,format=yuv420p10le" \
+  -c:v libx265 -preset slow -crf 20 -tag:v hvc1 "${TAGS[@]}" \
+  -x265-params "log-level=error:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited" \
+  $(aud -c:a aac -b:a 320k -ar 48000) "${CLEAN[@]}" -movflags +faststart -shortest "${name}_archive.mp4"; }
+edit(){ run "${SRC[@]}" "${AIN[@]}" -map 0:v:0 "${AMAP[@]}" -vf "$VF,format=yuv422p10le" \
+  -c:v prores_ks -profile:v 3 -vendor apl0 "${TAGS[@]}" \
+  $(aud -c:a pcm_s24le -ar 48000) "${CLEAN[@]}" -shortest "${name}_edit.mov"; }
+case "$mode" in web) web;; archive) archive;; edit) edit;; all) web; archive; edit;; *) echo "모드: web|archive|edit|all"; exit 1;; esac
+</code></pre>
+<pre><code># /data/tools/verify_delivery.py   사용: python3 verify_delivery.py 파일.mp4 [파일2 ...]
+# 납품 전 점검: 코덱·해상도·fps·픽셀 형식·색 태그·오디오·길이 차이·통합 음량·메타데이터·faststart
+import json, re, struct, subprocess, sys
+def probe(p):
+    return json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_format", "-show_streams", "-of", "json", p],
+                                     capture_output=True, text=True).stdout)
+def loudness(p):
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", p, "-map", "0:a:0", "-af", "ebur128", "-f", "null", "-"],
+                       capture_output=True, text=True).stderr
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", r)
+    return float(m[-1]) if m else None
+def top_boxes(p):
+    out = []
+    with open(p, "rb") as f:
+        while len(out) &lt; 12:
+            h = f.read(8)
+            if len(h) &lt; 8: break
+            size, typ = struct.unpack("&gt;I4s", h); typ = typ.decode("latin-1")
+            if size == 1: size = struct.unpack("&gt;Q", f.read(8))[0]; f.seek(size - 16, 1)
+            elif size == 0: out.append(typ); break
+            else: f.seek(size - 8, 1)
+            out.append(typ)
+    return out
+STD = {"major_brand", "minor_version", "compatible_brands", "encoder", "creation_time", "handler_name", "vendor_id",
+       "language", "duration"}
+for p in sys.argv[1:]:
+    d = probe(p); ok = True; print(f"\n== {p}")
+    v = next((s for s in d["streams"] if s["codec_type"] == "video"), None)
+    a = next((s for s in d["streams"] if s["codec_type"] == "audio"), None)
+    if v:
+        tags = (v.get("color_primaries"), v.get("color_transfer"), v.get("color_space"), v.get("color_range"))
+        print(f"영상  {v['codec_name']} {v['width']}x{v['height']} {v['r_frame_rate']}fps {v.get('pix_fmt')}  색 {tags}")
+        if v["codec_name"] == "prores" and tags[3] is None: tags = tags[:3] + ("tv(ProRes는 항상 limited)",)
+        if tags[:3] != ("bt709", "bt709", "bt709") or not str(tags[3]).startswith("tv"):
+            print("  ⚠ BT.709 / limited(tv) 태그가 아님 — 플레이어마다 색이 다르게 보일 수 있음"); ok = False
+    if a:
+        print(f"오디오 {a['codec_name']} {a.get('sample_rate')}Hz {a.get('channels')}ch")
+        if v and v.get("duration") and a.get("duration"):
+            dd = abs(float(v["duration"]) - float(a["duration"]))
+            print(f"  영상·오디오 길이 차이 {dd:.3f}s" + ("  ⚠" if dd &gt; 0.1 else ""))
+            ok &amp;= dd &lt;= 0.1
+        L = loudness(p)
+        if L is not None: print(f"  통합 음량 {L:.1f} LUFS (웹 -14 · 방송 -23 기준)")
+    extra = {k: v_ for k, v_ in d["format"].get("tags", {}).items() if k.lower() not in STD}
+    for s in d["streams"]:
+        extra.update({f"stream{s['index']}:{k}": v_ for k, v_ in s.get("tags", {}).items() if k.lower() not in STD})
+    if extra:
+        print("  ⚠ 남은 메타데이터:", {k: (str(x)[:40] + "…") for k, x in extra.items()}); ok = False
+    else: print("메타데이터 깨끗함")
+    if p.lower().endswith((".mp4", ".mov", ".m4v")):
+        b = top_boxes(p); fs = "moov" in b and "mdat" in b and b.index("moov") &lt; b.index("mdat")
+        print(f"faststart {'예' if fs else '아니오'}  (최상위 상자 {b[:6]})"); ok &amp;= fs or p.lower().endswith(".mov")
+    print("판정:", "통과" if ok else "확인 필요")
+</code></pre>
+<pre><code># 최종 체인: 7편 Wan 720p → 12편 SeedVR2 4K → 이 편 RIFE ×3 (48fps) → PNG 마스터 /data/outputs/final/f/%05d.png
+FPS=48 /data/tools/deliver.sh "/data/outputs/final/f/%05d.png" /data/delivery/dog_beach all
+python3 /data/tools/verify_delivery.py /data/delivery/dog_beach_*.{mp4,mov}
+cp /data/tools/{deliver.sh,verify_delivery.py,colorcheck.py} /data/lab/tools/
+cd /data/lab &amp;&amp; git add -A &amp;&amp; git commit -qm "13편: 보간 비교 + 색 테스트 + 납품 스크립트"</code></pre>
+<p>verify_delivery.py가 "판정: 통과"를 내야 납품합니다. 원본 ComfyUI 출력에 대해서도 돌려 보면, 색 태그 없음·워크플로 메타데이터·faststart 아님이 "확인 필요"로 잡히는 것을 볼 수 있습니다 — 이 편을 쓰며 합성 영상으로 실제로 확인한 결과입니다.</p></div></div>
+
+<div class="prose"><h3>랩 일지</h3></div>
+<div class="tbl-wrap">
+<table class="journal" id="journal">
+<thead><tr><th>측정</th><th>값</th><th>메모</th></tr></thead>
+<tbody>
+<tr><td>정답 실험: minterpolate / RIFE / FILM / GIMM 평균 PSNR</td><td><input data-k="gt"></td><td><input data-k="gtn" placeholder="최저 프레임 유형"></td></tr>
+<tr><td>처리 시간 (같은 클립)</td><td><input data-k="t"></td><td><input data-k="tn"></td></tr>
+<tr><td>Wan 16→48: scale_factor 1.0 vs 0.5 · GIMM</td><td><input data-k="w"></td><td><input data-k="wn"></td></tr>
+<tr><td>슬로모션 오디오 판정 (atempo vs 별도 음원)</td><td><input data-k="sl"></td><td><input data-k="sln"></td></tr>
+<tr><td>색 테스트: Save Video / VHS 행렬·태그</td><td><input data-k="cc"></td><td><input data-k="ccn" placeholder="IN_MATRIX 결정"></td></tr>
+<tr><td>4K 인코딩: 크기·시간·PSNR (H.264 18/23, H.265 20/26, AV1, ProRes)</td><td><input data-k="enc"></td><td><input data-k="encn" placeholder="밴딩 관찰"></td></tr>
+<tr><td>최종 납품 verify 결과</td><td><input data-k="vf"></td><td><input data-k="vfn"></td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+<!-- ===================== 11 ===================== -->
+<section id="s11">
+<div class="sec-head"><span class="sec-num">11장</span><h2>트러블슈팅 — 보간과 출력에서 만나는 10가지</h2></div>
+<details class="ts"><summary>보간했는데 길이가 바뀌었다 / 오디오가 어긋난다</summary><div class="bd">Create Video의 fps를 원본 fps × 배수로 바꾸지 않았습니다(3장). 보간은 프레임을 늘리므로 fps를 같이 올려야 길이가 유지됩니다. 의도한 슬로모션이 아니라면 fps를 고칩니다.</div></details>
+<details class="ts"><summary>빠르게 움직이는 물체가 찢어지거나 두 겹으로 보인다</summary><div class="bd">흐름 추정 범위를 넘었습니다. RIFE <code>scale_factor 0.5</code>, FILM·GIMM, 배수 낮추기 순으로(4장).</div></details>
+<details class="ts"><summary>울타리·격자 무늬가 출렁인다</summary><div class="bd">반복 무늬 혼동. ensemble을 켜고 배수를 낮추고, 그래도 안 되면 그 구간은 보간하지 않습니다.</div></details>
+<details class="ts"><summary>원본에 있던 작은 깜빡임이 보간 후 더 거슬린다</summary><div class="bd">보간은 결함을 "움직임"으로 이어 줍니다. 원본 단계(7편 샘플러·CFG, 12편 SR의 배치 크기)에서 결함을 줄인 뒤 보간합니다.</div></details>
+<details class="ts"><summary>ffmpeg로 60fps를 만들었더니 오히려 덜컥거린다</summary><div class="bd"><code>-r 60</code>·<code>fps=60</code>은 프레임 반복입니다(3장 경고). 보간으로 정수 배수 → 필요하면 임의 시점 보간.</div></details>
+<details class="ts"><summary>납품 영상의 색이 ComfyUI 미리보기와 다르다 (채도·색조)</summary><div class="bd">색 행렬 불일치(7장). colorcheck.py로 원인을 확인하고, deliver.sh로 BT.709 변환 + 태그. 브라우저·재생기마다 다르게 보인다면 태그가 없는 파일일 가능성이 큽니다.</div></details>
+<details class="ts"><summary>검은색이 회색으로 뜨거나(물 빠짐) 어두운 부분이 뭉개진다</summary><div class="bd">범위(limited·full) 불일치입니다. limited로 만들고 태그(<code>-color_range tv</code>)를 붙입니다. full 범위 파일을 limited로 가정하고 재생하면 대비가 과해지고, 반대면 물이 빠집니다.</div></details>
+<details class="ts"><summary>하늘에 계단 같은 줄무늬(밴딩)</summary><div class="bd">8비트 + 높은 압축. 10비트(H.265 <code>yuv420p10le</code>)로, CRF를 낮게. 웹용 8비트가 꼭 필요하면 아주 약한 그레인을 넣으면 밴딩이 덜 보입니다.</div></details>
+<details class="ts"><summary>HEVC 파일이 Mac·iPhone에서 재생되지 않는다</summary><div class="bd"><code>-tag:v hvc1</code>이 빠졌습니다(deliver.sh에는 들어 있음). 브라우저 납품은 H.264가 안전합니다.</div></details>
+<details class="ts"><summary>verify_delivery.py가 "남은 메타데이터"를 보고한다</summary><div class="bd"><code>-map_metadata -1</code>이 빠졌거나, 스트림 단위 태그가 남았습니다. deliver.sh로 다시 만들거나, 그 태그가 무해한 표준 태그(핸들러 이름 등)인지 확인합니다. 워크플로·프롬프트가 들어 있다면 반드시 지웁니다.</div></details>
+</section>
+
+<!-- ===================== 12 ===================== -->
+<section id="s12">
+<div class="sec-head"><span class="sec-num">12장</span><h2>용어 사전 (13편 추가분)</h2></div>
+<input class="gloss-search" id="glossSearch" type="search" placeholder="용어 검색 (예: RIFE, CRF, BT.709)" aria-label="용어 검색">
+<div class="gloss" id="gloss"></div>
+</section>
+
+<!-- ===================== 13 ===================== -->
+<section id="s13">
+<div class="sec-head"><span class="sec-num">13장</span><h2>자가 점검 퀴즈</h2></div>
+<div class="prose"><p class="lead">12문항. 10개 이상이면 14편(품질 결함 잡기)으로 갑니다.</p></div>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<!-- ===================== 14 ===================== -->
+<section id="s14">
+<div class="sec-head"><span class="sec-num">14장</span><h2>과제 — 14편 전에</h2></div>
+<div class="prose">
+<div class="task"><h4>과제 1 · 플랫폼별 납품 프로필</h4>
+<p>고객이 자주 요구하는 납품처(웹사이트 임베드, 유튜브, 인스타그램 세로, 사내 사이니지 4K, 편집사 전달)마다 해상도·fps·코덱·비트레이트 상한·음량·종횡비를 표로 정리하고, deliver.sh에 모드로 추가합니다. 플랫폼 권장값은 각 플랫폼의 최신 도움말에서 확인합니다.</p></div>
+<div class="task"><h4>과제 2 · 마무리 파이프라인 자동화</h4>
+<p>12편 과제 1의 "생성 결과 → SR" 워크플로 뒤에 보간과 PNG 마스터 저장을 붙이고, 셸 스크립트로 deliver.sh와 verify_delivery.py까지 이어 "mp4 한 개를 넣으면 납품 파일 세 개와 검증 보고서가 나오는" 마무리 체인을 만듭니다. 19편 자동화에서 큐의 마지막 단계가 됩니다.</p></div>
+<div class="task"><h4>과제 3 · 14편 준비 — 결함 수집</h4>
+<p>지금까지 만든 결과 중 결함이 있는 것을 유형별로 모읍니다: 플리커, 얼굴 붕괴, 손가락, 반복 동작(루프처럼 같은 움직임), 색 드리프트(시간에 따라 색이 변함), 형태 녹아내림. 유형마다 1~2개, 생성 설정(워크플로·시드·모델)과 함께. 14편에서 원인별 처방을 이 결과물로 실험합니다.</p></div>
+
+<div class="next"><h3>다음 편 예고 · 14편 품질 결함 잡기</h3>
+<p style="margin:0">Level 3의 마지막 편입니다. 플리커·얼굴 붕괴·모션 반복·색 드리프트·형태 녹아내림의 원인을 샘플러·CFG·shift·길이·해상도·가속 설정에서 찾고, 처방을 같은 시드 A/B로 검증합니다. 인물 표현에 강한 HunyuanVideo 1.5를 본격적으로 써서 Wan과 인물 장면을 비교하고, 11편에서 가정으로 둔 Hunyuan 성능 상수를 실측으로 보정합니다.</p></div>
+</div>
+</section>
+
+<footer>
+<div>PGX × ComfyUI 고화질 동영상 생성 실습 가이드 · 13편 / 22편 · 2026년 10월 기준. 보간 노드의 설정 이름·모델 버전, ComfyUI 저장 노드의 색 변환 방식은 버전에 따라 다를 수 있으니 실습의 색 테스트로 확인하세요. 색 행렬 비교 수치·deliver.sh·verify_delivery.py는 이 편 작성 시 합성 영상으로 실제 실행해 확인한 결과입니다. 플랫폼 납품 기준은 각 플랫폼 최신 안내를 따르세요.</div>
+</footer>
+</main>
+
+<script>
+/* ---------- theme ---------- */
+(function(){
+  const root=document.documentElement, btn=document.getElementById('themeBtn');
+  let t='dark'; try{t=localStorage.getItem('pgx-theme')||'dark'}catch(e){}
+  apply(t);
+  btn.addEventListener('click',()=>{t=(t==='dark')?'light':'dark'; apply(t); try{localStorage.setItem('pgx-theme',t)}catch(e){}});
+  function apply(v){root.setAttribute('data-theme',v); btn.textContent=(v==='dark')?'☾ 다크':'☀ 라이트';}
+})();
+/* ---------- progress + nav ---------- */
+(function(){
+  const bar=document.getElementById('progress'), links=[...document.querySelectorAll('#topnav a')];
+  const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+  function upd(){const h=document.documentElement; bar.style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%';
+    let cur=0; secs.forEach((s,i)=>{if(s&&s.getBoundingClientRect().top<140)cur=i}); links.forEach((a,i)=>a.classList.toggle('on',i===cur));}
+  addEventListener('scroll',upd,{passive:true}); upd();
+})();
+/* ---------- fps / interpolation planner ---------- */
+(function(){
+  const el=id=>document.getElementById(id);
+  const fmt=s=>s<60?s.toFixed(0)+' 초':s<3600?(s/60).toFixed(1)+' 분':(s/3600).toFixed(1)+' 시간';
+  function fillTgt(){
+    const smooth=el('f_mode').value==='smooth';
+    el('f_tgt').innerHTML=smooth?[24,25,30,48,50,60].map(v=>'<option'+(v===48?' selected':'')+'>'+v+'</option>').join(''):[2,3,4].map(v=>'<option value="'+v+'"'+(v===4?' selected':'')+'>'+v+'배 느리게</option>').join('');
+  }
+  function upd(){
+    const src=+el('f_src').value, n=Math.max(2,+el('f_n').value||2), smooth=el('f_mode').value==='smooth', t=+el('f_tgt').value;
+    const [W,H]=el('f_res').value.split(',').map(Number), coef=+el('f_m').value;
+    let mul, how, outF, outFps, dur, aud;
+    if(smooth){
+      const r=t/src;
+      if(r===1){mul=1; how='보간 불필요'; outF=n; outFps=src;}
+      else if(r<1){mul=1; how='목표가 원본보다 낮음 — 프레임을 버리면 저더가 생기니, 가능하면 목표 fps로 생성하세요'; outF=Math.round((n-1)*r)+1; outFps=t;}
+      else if(Math.abs(r-Math.round(r))<1e-9){mul=Math.round(r); how='정수 배수 ✓'; outF=(n-1)*mul+1; outFps=t;}
+      else{
+        let k=2; while(k<=8 && Math.abs((src*k)%t)>1e-9 && Math.abs((src*k/t)-Math.round(src*k/t))>1e-9) k++;
+        const ok=k<=8 && Math.abs(src*k/t-Math.round(src*k/t))<1e-9;
+        mul=r.toFixed(3)+'×'; how=ok?('정수 아님 → ×'+k+'로 '+(src*k)+'fps 만든 뒤 '+Math.round(src*k/t)+'장마다 1장 (또는 임의 시점 보간)'):'정수 아님 → 임의 시점 보간(GIMM·RIFE 4.x) 필요';
+        outF=Math.round((n-1)*r)+1; outFps=t;
+      }
+      dur=(outF-1)/outFps+1/outFps; aud='길이 유지 — 오디오 그대로';
+    } else {
+      mul=t; how='슬로모션: 재생 fps는 원본 그대로'; outF=(n-1)*t+1; outFps=src; dur=outF/outFps; aud='길이가 '+t+'배 — 오디오 별도 처리(5장)';
+    }
+    el('f_mul').textContent=(typeof mul==='number'?'×'+mul:mul); el('f_how').textContent=how;
+    el('f_out').textContent=outF+'장 · '+outFps+'fps'; el('f_dur').textContent=dur.toFixed(2)+'초 (원본 '+(n/src).toFixed(2)+'초)'; el('f_aud').textContent=aud;
+    el('f_t').textContent=fmt(coef*W*H*outF/1e6);
+  }
+  el('f_mode').addEventListener('change',()=>{fillTgt(); upd();});
+  ['f_src','f_n','f_tgt','f_res','f_m'].forEach(id=>{el(id).addEventListener('input',upd); el(id).addEventListener('change',upd);});
+  fillTgt(); upd();
+})();
+/* ---------- ffmpeg delivery command generator ---------- */
+(function(){
+  const el=id=>document.getElementById(id);
+  function upd(){
+    const inp=el('e_in').value, use=el('e_use').value, fps=+el('e_fps').value||24, hi=el('e_q').value==='hi', aud=el('e_aud').checked, ln=el('e_ln').checked, md=el('e_md').checked;
+    const [W,H]=el('e_res').value.split(',').map(Number), sec=+el('e_sec').value||5;
+    let src = inp==='png' ? '-framerate '+fps+' -i frames/%05d.png' : '-i master.mp4';
+    const inm = inp==='vid601' ? 'in_color_matrix=bt601:in_range=tv:' : inp==='vid709' ? 'in_color_matrix=bt709:in_range=tv:' : '';
+    const fmt = use==='web'?'yuv420p':use==='edit'?'yuv422p10le':'yuv420p10le';
+    let v, a, ext, bpp;
+    if(use==='web'){v='-c:v libx264 -preset slow -crf '+(hi?18:21)+' -profile:v high'; a='-c:a aac -b:a 256k -ar 48000'; ext='mp4'; bpp=hi?0.15:0.1;}
+    else if(use==='arch'){v='-c:v libx265 -preset slow -crf '+(hi?20:24)+' -tag:v hvc1 -x265-params colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited'; a='-c:a aac -b:a 320k -ar 48000'; ext='mp4'; bpp=hi?0.07:0.045;}
+    else if(use==='av1'){v='-c:v libsvtav1 -preset 6 -crf '+(hi?28:34); a='-c:a aac -b:a 192k -ar 48000'; ext='mp4'; bpp=hi?0.05:0.03;}
+    else {v='-c:v prores_ks -profile:v 3 -vendor apl0'; a='-c:a pcm_s24le -ar 48000'; ext='mov'; bpp=3.5;}
+    const lines=['ffmpeg '+src+(aud?' -i audio.flac':''),
+      '  -map 0:v:0'+(aud?' -map 1:a:0':''),
+      '  -vf "scale='+inm+'out_color_matrix=bt709:out_range=tv,format='+fmt+'"',
+      '  '+v,
+      '  -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv',
+      aud?('  '+a+(ln&&use!=='edit'?' -af loudnorm=I=-14:TP=-1.5:LRA=11':'')):'  -an',
+      md?'  -map_metadata -1 -map_chapters -1 -fflags +bitexact':'',
+      ext==='mp4'?'  -movflags +faststart':'',
+      '  -shortest out_'+use+'.'+ext];
+    el('e_out').value=lines.filter(Boolean).join(' \\\n');
+    const mb=W*H*fps*sec*bpp/8/1e6;
+    el('e_size').textContent='대략 크기 '+(mb>=1000?(mb/1000).toFixed(1)+' GB':mb.toFixed(0)+' MB')+' (영상, 내용에 따라 크게 달라짐 — 실습 6에서 실측)';
+  }
+  ['e_in','e_use','e_fps','e_q','e_res','e_sec','e_aud','e_ln','e_md'].forEach(id=>{el(id).addEventListener('input',upd); el(id).addEventListener('change',upd);});
+  el('e_copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(el('e_out').value); el('e_copy').textContent='복사됨'; setTimeout(()=>el('e_copy').textContent='복사',1400);}catch(e){el('e_out').select(); document.execCommand('copy');}});
+  upd();
+})();
+/* ---------- glossary ---------- */
+const GLOSS=[
+['프레임 보간 (VFI)','두 프레임 사이의 움직임을 추정해 중간 프레임을 만들어 넣는 기술.','1·2장'],
+['광학 흐름 (optical flow)','픽셀이 프레임 사이에 어디로 움직였는지 나타내는 벡터장. 보간의 핵심 추정 대상.','1장'],
+['RIFE','실시간 수준으로 빠른 신경망 보간 모델. 중간 흐름을 직접 추정한다. 4.x는 임의 시점 보간 가능.','2장'],
+['FILM','큰 움직임에 강하게 학습된 다중 스케일 보간 모델.','2장'],
+['GIMM-VFI','움직임을 연속 함수로 모델링하는 보간 모델. 임의 시점·복잡한 움직임에 강하고 느리다.','2장'],
+['minterpolate','ffmpeg의 전통적 움직임 보상 보간 필터. 기준선 비교용.','2장'],
+['multiplier (배수)','두 프레임 사이에 만들 프레임 수 + 1. 출력 = (원본−1)×배수+1장.','2·3장'],
+['scale_factor (RIFE)','흐름을 계산할 해상도 배율. 큰 움직임·4K에서 0.5가 유리하다.','2·4장'],
+['임의 시점 보간','정수 배수가 아닌 시점(예: 16→60fps)의 프레임을 직접 계산하는 보간.','3장'],
+['저더 (judder)','프레임이 고르지 않게 반복·생략되어 움직임이 덜컥거리는 현상.','3장'],
+['가림·드러남 (occlusion)','한 프레임에만 보이는 영역. 흐름으로 옮길 수 없어 보간이 실패하기 쉽다.','4장'],
+['슬로모션 보간','보간으로 늘린 프레임을 원본 fps로 재생해 느리게 만드는 방법.','5장'],
+['atempo','ffmpeg 오디오 속도 변경 필터(음높이 유지). 0.5~2.0 범위, 이어 붙여 확장.','5장'],
+['코덱 · 컨테이너','압축 방식(H.264·H.265·AV1·ProRes) · 담는 파일 형식(mp4·mov·mkv·webm).','6장'],
+['CRF','품질 고정 인코딩 값. 낮을수록 고화질·큰 파일. 코덱마다 기준이 다르다.','6장'],
+['프리셋 (preset)','인코딩 속도와 압축 효율의 균형. slow는 느리지만 같은 품질에서 작다.','6장'],
+['비트 깊이 · 밴딩','색 단계 수(8비트·10비트). 단계가 부족하면 그라데이션에 계단 줄무늬(밴딩)가 생긴다.','6장'],
+['크로마 서브샘플링','색 정보 해상도를 줄이는 저장 방식. 4:2:0(납품) · 4:2:2(편집).','6장'],
+['ProRes 422 HQ','편집 표준 중간 코덱. 10비트 4:2:2, 큰 파일.','6장'],
+['YUV · 색 행렬','밝기(Y)와 색차(UV)로 저장하는 방식 · RGB↔YUV 변환 계수(BT.601 SD, BT.709 HD).','7장'],
+['색 태그','파일에 적힌 색 원색·전달 특성·행렬·범위 정보. 재생기가 역변환에 쓴다.','7장'],
+['limited · full range','YUV 값 범위 16~235(방송·영상 표준) · 0~255. 불일치하면 물 빠짐·뭉개짐.','7장'],
+['LUFS · loudnorm','통합 음량 단위 · ffmpeg 음량 정규화 필터. 웹 약 −14, 방송 −23.','8장'],
+['faststart','MP4 목차(moov)를 파일 앞에 두는 옵션. 웹 재생이 바로 시작된다.','9장'],
+['PNG 시퀀스 마스터','프레임을 무손실 PNG로 저장한 작업용 원본. 색 변환을 납품 단계 한 곳에서만 하게 해 준다.','7장']
+];
+(function(){
+  const box=document.getElementById('gloss'), inp=document.getElementById('glossSearch');
+  function render(q){q=(q||'').trim().toLowerCase(); box.innerHTML=GLOSS.filter(g=>!q||(g[0]+g[1]).toLowerCase().includes(q)).map(g=>'<div class="gl"><b>'+g[0]+'</b><span>'+g[1]+'</span><i>→ '+g[2]+'</i></div>').join('')||'<div class="gl"><span>일치하는 용어가 없습니다.</span></div>';}
+  inp.addEventListener('input',()=>render(inp.value)); render('');
+})();
+/* ---------- quiz ---------- */
+const QUIZ=[
+['Wan 14B 16fps 81프레임을 같은 길이로 48fps로 만들려면?',['ffmpeg -r 48','×3 보간 후 Create Video fps 48','×3 보간 후 fps 16 그대로','×2 보간'],1,'(81−1)×3+1 = 241장을 48fps로 재생하면 길이가 같습니다.'],
+['ffmpeg -r 60으로 16fps를 60fps로 바꾸면?',['매끄러워진다','프레임 반복이라 매끄러워지지 않고 오히려 덜컥거린다','길이가 바뀐다','색이 바뀐다'],1,'fps 변환은 보간으로, 정수 배수로.'],
+['16fps를 60fps로 만들 때 깔끔한 방법은?',['×3.75 반올림','임의 시점 보간, 또는 ×4(64fps)를 만든 뒤 60fps 시점으로 다시 보간','×4 후 그대로 64fps 납품','프레임 반복'],1,'16×3.75=60은 정수 배수가 아닙니다.'],
+['빠른 움직임에서 RIFE 결과가 찢어진다. 첫 처방은?',['배수를 올린다','scale_factor를 0.5로','CRF를 낮춘다','fps를 낮춘다'],1,'흐름 추정을 낮은 해상도에서 해 큰 이동을 잡습니다. 다음은 FILM·GIMM.'],
+['보간 슬로모션 ×4를 만들면 LTX 오디오는?',['자동으로 맞는다','길이가 4배가 되어 맞지 않는다 — 빼거나 늘리거나 새로 만든다','더 커진다','삭제된다'],1,'재생 fps를 원본 그대로 두므로 길이가 4배.'],
+['SR과 보간의 권장 순서는?',['보간 → SR','SR → 보간','같이','상관없음'],1,'SR 비용이 프레임 수에 비례합니다(12편 7장).'],
+['ffmpeg로 RGB를 -pix_fmt yuv420p만 주고 인코딩하면?',['BT.709로 변환·태그','BT.601로 변환되고 태그가 없어, 재생기가 BT.709로 가정하면 색이 달라진다','full range로 저장','HDR로 저장'],1,'이 편에서 직접 측정: 일반 재생기 해석 시 평균 차이 3.9, 최대 35.'],
+['색이 바뀌지 않게 하려면?',['태그만 붙인다','변환만 BT.709로','BT.709 행렬로 변환하고, 같은 내용으로 태그도 붙인다','RGB로 저장'],2,'둘 중 하나만 하면 어떤 재생기에서는 여전히 다르게 보입니다.'],
+['검은색이 회색으로 떠 보인다(물 빠짐). 의심할 것은?',['코덱','범위(limited/full) 불일치','fps','오디오'],1,'limited로 만들고 -color_range tv 태그.'],
+['AI 영상의 하늘에 밴딩이 보인다. 처방은?',['CRF를 올린다','10비트(H.265 yuv420p10le)로, 낮은 CRF로','fps를 올린다','해상도를 낮춘다'],1,'보관·4K 납품은 10비트.'],
+['고객 납품 파일에서 반드시 지울 것은?',['색 태그','워크플로·프롬프트가 든 메타데이터','오디오','faststart'],1,'내부 마스터에는 재현을 위해 남겨 둡니다.'],
+['웹 납품 MP4에 faststart가 필요한 이유는?',['화질','목차를 앞에 두어 다 받기 전에 재생이 시작되게','색','음량'],1,'verify_delivery.py가 moov가 mdat보다 앞인지 확인합니다.']
+];
+(function(){
+  const box=document.getElementById('quiz'), sc=document.getElementById('score'); let answered=0, correct=0;
+  box.innerHTML=QUIZ.map((q,i)=>'<div class="qz" data-i="'+i+'"><div class="qq">Q'+(i+1)+'. '+q[0]+'</div><div class="op">'+q[1].map((o,j)=>'<button data-j="'+j+'">'+o+'</button>').join('')+'</div><div class="ex">'+q[3]+'</div></div>').join('');
+  box.querySelectorAll('.qz').forEach(z=>{const i=+z.dataset.i; z.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{if(z.classList.contains('done'))return; z.classList.add('done'); const j=+b.dataset.j; const ok=j===QUIZ[i][2]; b.classList.add(ok?'right':'wrong'); if(!ok)z.querySelector('button[data-j="'+QUIZ[i][2]+'"]').classList.add('right'); answered++; if(ok)correct++; sc.textContent=answered<QUIZ.length?correct+' / '+answered+' 정답':'최종 '+correct+' / '+QUIZ.length+(correct>=10?' — 14편으로 갈 준비가 됐습니다.':' — 3장·6장·7장을 한 번 더 읽고 가세요.');}));});
+})();
+/* ---------- journal ---------- */
+(function(){
+  document.querySelectorAll('#journal input').forEach(c=>{const k='pgx13-'+c.dataset.k; try{c.value=localStorage.getItem(k)||''}catch(e){} c.addEventListener('input',()=>{try{localStorage.setItem(k,c.value)}catch(e){}});});
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>16편 · LoRA 활용 — PGX × ComfyUI 고화질 동영상 생성 실습 가이드</title>
+<style>
+:root{
+  --bg:#0e1020; --bg2:#141733; --panel:#1a1e3f; --panel2:#222756; --line:#2e3470;
+  --text:#e8eaff; --muted:#9aa0cf; --faint:#6a709f;
+  --violet:#9d8bff; --cyan:#4fd6ee; --amber:#ffbf5c; --mint:#5fe4ad; --rose:#ff7aa2;
+  --violet-dim:rgba(157,139,255,.14); --cyan-dim:rgba(79,214,238,.14); --amber-dim:rgba(255,191,92,.14); --mint-dim:rgba(95,228,173,.14); --rose-dim:rgba(255,122,162,.14);
+  --code-bg:#0a0c1a; --shadow:0 10px 30px rgba(0,0,0,.35);
+  color-scheme:dark;
+  box-sizing:border-box; padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+:root[data-theme="light"]{
+  --bg:#f5f6fc; --bg2:#ffffff; --panel:#ffffff; --panel2:#eef0fb; --line:#d6daf3;
+  --text:#1b1e3a; --muted:#4f557f; --faint:#8b90b8;
+  --violet:#5b47d6; --cyan:#0a8fa8; --amber:#b86f00; --mint:#108a5c; --rose:#c8336a;
+  --violet-dim:rgba(91,71,214,.10); --cyan-dim:rgba(10,143,168,.10); --amber-dim:rgba(184,111,0,.10); --mint-dim:rgba(16,138,92,.10); --rose-dim:rgba(200,51,106,.10);
+  --code-bg:#1b1e3a; --shadow:0 10px 30px rgba(40,50,120,.10);
+  color-scheme:light;
+}
+*{box-sizing:inherit}
+html{scroll-behavior:smooth; scroll-padding-top:calc(72px + env(safe-area-inset-top,0px))}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto} *{transition:none!important; animation:none!important}}
+body{margin:0; background:var(--bg); color:var(--text); font-family:"Pretendard Variable",Pretendard,"Apple SD Gothic Neo","Noto Sans KR","Malgun Gothic",system-ui,-apple-system,sans-serif; font-size:16.5px; line-height:1.72; word-break:keep-all; overflow-wrap:anywhere}
+a{color:var(--cyan)}
+code,pre,kbd{font-family:ui-monospace,"SF Mono",Menlo,Consolas,"D2Coding",monospace; font-size:.92em}
+code{background:var(--panel2); padding:.12em .4em; border-radius:5px}
+pre{background:var(--code-bg); color:#dfe3ff; padding:16px 18px; border-radius:12px; overflow-x:auto; line-height:1.55; border:1px solid var(--line)}
+pre code{background:none; padding:0}
+h1,h2,h3,h4{line-height:1.3; letter-spacing:-.01em; margin:0}
+h2{font-size:1.75rem; margin:0 0 10px}
+h3{font-size:1.22rem; margin:34px 0 10px}
+h4{font-size:1.05rem; margin:22px 0 8px; color:var(--muted)}
+p{margin:0 0 14px}
+ul,ol{margin:0 0 14px; padding-left:22px}
+li{margin:4px 0}
+strong{color:var(--text)}
+hr{border:0; border-top:1px solid var(--line); margin:38px 0}
+
+/* top bar */
+.topbar{position:sticky; top:env(safe-area-inset-top,0px); z-index:50; background:color-mix(in srgb,var(--bg) 86%,transparent); backdrop-filter:blur(12px); border-bottom:1px solid var(--line)}
+body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-inset-top,0px); z-index:60; background:var(--bg)}
+.topbar-in{max-width:1180px; margin:0 auto; padding:10px 20px; display:flex; align-items:center; gap:14px}
+.series{font-size:.86rem; color:var(--muted); white-space:nowrap}
+.series b{color:var(--violet); font-weight:600}
+.topnav{display:flex; gap:4px; overflow-x:auto; flex:1; scrollbar-width:none}
+.topnav::-webkit-scrollbar{display:none}
+.topnav a{font-size:.84rem; color:var(--muted); text-decoration:none; padding:6px 10px; border-radius:8px; white-space:nowrap}
+.topnav a:hover,.topnav a.on{background:var(--panel2); color:var(--text)}
+.theme-btn{border:1px solid var(--line); background:var(--panel); color:var(--text); border-radius:999px; padding:6px 12px; cursor:pointer; font-size:.84rem; display:flex; gap:6px; align-items:center}
+.progress{height:3px; background:linear-gradient(90deg,var(--violet),var(--cyan),var(--mint)); width:0; transition:width .15s}
+
+/* layout */
+.wrap{max-width:1180px; margin:0 auto; padding:0 20px}
+.prose{max-width:820px}
+section{padding:60px 0 20px}
+.sec-head{display:flex; align-items:baseline; gap:14px; margin-bottom:22px; flex-wrap:wrap}
+.sec-num{font-size:.9rem; color:var(--faint); font-variant-numeric:tabular-nums}
+.lead{font-size:1.12rem; color:var(--muted)}
+
+/* hero */
+.hero{padding:54px 0 30px; display:grid; grid-template-columns:1.05fr .95fr; gap:40px; align-items:center}
+.hero h1{font-size:clamp(1.9rem,3.4vw,2.9rem); font-weight:800; letter-spacing:-.02em}
+.hero .sub{color:var(--muted); font-size:1.1rem; margin-top:14px}
+.meta{display:flex; gap:10px; flex-wrap:wrap; margin-top:20px}
+.pill{font-size:.82rem; padding:5px 11px; border-radius:999px; border:1px solid var(--line); color:var(--muted); background:var(--panel)}
+.pill.v{border-color:var(--violet); color:var(--violet); background:var(--violet-dim)}
+.pill.c{border-color:var(--cyan); color:var(--cyan); background:var(--cyan-dim)}
+.pill.m{border-color:var(--mint); color:var(--mint); background:var(--mint-dim)}
+.pill.a{border-color:var(--amber); color:var(--amber); background:var(--amber-dim)}
+.denoise{background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:16px; box-shadow:var(--shadow)}
+.denoise canvas{width:100%; aspect-ratio:16/9; border-radius:12px; display:block; background:#000}
+.denoise .ctl{display:flex; gap:12px; align-items:center; margin-top:12px; font-size:.9rem; color:var(--muted)}
+.denoise input[type=range]{flex:1; accent-color:var(--cyan)}
+.denoise .tc{font-family:ui-monospace,Menlo,monospace; color:var(--cyan); min-width:150px; text-align:right}
+
+/* cards & boxes */
+.grid{display:grid; gap:16px}
+.g2{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(3,1fr)} .g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px}
+.card h4{margin:0 0 8px; color:var(--text); font-size:1.02rem}
+.card p{margin:0; color:var(--muted); font-size:.95rem}
+.card.v{border-top:3px solid var(--violet)} .card.c{border-top:3px solid var(--cyan)} .card.a{border-top:3px solid var(--amber)} .card.m{border-top:3px solid var(--mint)} .card.r{border-top:3px solid var(--rose)}
+.callout{border-left:4px solid var(--cyan); background:var(--cyan-dim); padding:14px 18px; border-radius:0 12px 12px 0; margin:18px 0}
+.callout.warn{border-color:var(--amber); background:var(--amber-dim)}
+.callout.tip{border-color:var(--mint); background:var(--mint-dim)}
+.callout.key{border-color:var(--violet); background:var(--violet-dim)}
+.callout b:first-child{display:block; margin-bottom:4px}
+.callout p:last-child{margin:0}
+.term{border-bottom:1px dashed var(--violet); cursor:help; color:var(--text)}
+
+/* tables */
+.tbl{width:100%; border-collapse:collapse; font-size:.93rem; margin:14px 0 22px}
+.tbl th,.tbl td{padding:10px 12px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top}
+.tbl th{color:var(--muted); font-weight:600; background:var(--panel2)}
+.tbl tr:hover td{background:var(--panel)}
+.tbl-wrap{overflow-x:auto}
+.ok{color:var(--mint)} .no{color:var(--rose)} .so{color:var(--amber)}
+
+/* pipeline */
+.pipe{display:grid; grid-template-columns:repeat(6,1fr); gap:10px; margin:18px 0}
+.stage{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 12px; cursor:pointer; text-align:center; position:relative; transition:transform .12s, border-color .12s}
+.stage:hover{transform:translateY(-2px)}
+.stage.on{border-color:currentColor; background:var(--panel2)}
+.stage .ic{font-size:1.5rem}
+.stage .nm{font-weight:700; margin-top:6px; font-size:.95rem}
+.stage .ds{font-size:.78rem; color:var(--muted); margin-top:2px}
+.stage::after{content:"›"; position:absolute; right:-11px; top:50%; transform:translateY(-50%); color:var(--faint); font-size:1.3rem}
+.stage:last-child::after{display:none}
+.stage.s1{color:var(--violet)} .stage.s2{color:var(--violet)} .stage.s3{color:var(--cyan)} .stage.s4{color:var(--amber)} .stage.s5{color:var(--mint)} .stage.s6{color:var(--mint)}
+.stage-detail{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:20px 22px; min-height:120px}
+.stage-detail h4{margin:0 0 8px; color:var(--text)}
+
+/* calculators */
+.calc{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px 22px; margin:18px 0; box-shadow:var(--shadow)}
+.calc h4{margin:0 0 14px; color:var(--text); font-size:1.08rem}
+.calc .row{display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px}
+.calc label{display:block; font-size:.82rem; color:var(--muted); margin-bottom:4px}
+.calc input,.calc select{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:9px; padding:8px 10px; font-size:.95rem}
+.calc .out{margin-top:16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px}
+.kpi{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:12px 14px}
+.kpi .l{font-size:.78rem; color:var(--muted)} .kpi .n{font-size:1.35rem; font-weight:700; font-variant-numeric:tabular-nums} .kpi .s{font-size:.78rem; color:var(--faint)}
+.kpi.v .n{color:var(--violet)} .kpi.c .n{color:var(--cyan)} .kpi.a .n{color:var(--amber)} .kpi.m .n{color:var(--mint)} .kpi.r .n{color:var(--rose)}
+.note{font-size:.84rem; color:var(--faint); margin-top:10px}
+.bars{margin-top:14px}
+.bar{display:grid; grid-template-columns:140px 1fr 70px; gap:10px; align-items:center; font-size:.88rem; margin:6px 0}
+.bar .tr{height:14px; background:var(--bg2); border-radius:7px; overflow:hidden; border:1px solid var(--line); position:relative}
+.bar .fl{height:100%; border-radius:7px; background:linear-gradient(90deg,var(--violet),var(--cyan))}
+.bar .fl.over{background:linear-gradient(90deg,var(--amber),var(--rose))}
+.bar .nv{text-align:right; font-variant-numeric:tabular-nums; color:var(--muted)}
+
+/* model cards */
+.model{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:20px; display:flex; flex-direction:column; gap:10px}
+.model .nm{font-size:1.25rem; font-weight:800}
+.model .by{color:var(--muted); font-size:.88rem}
+.model ul{margin:4px 0 0; padding-left:18px; font-size:.92rem}
+.model li{margin:3px 0}
+.model .tag{align-self:flex-start; font-size:.78rem; padding:3px 9px; border-radius:999px}
+.model.wan .tag{background:var(--violet-dim); color:var(--violet)} .model.ltx .tag{background:var(--cyan-dim); color:var(--cyan)} .model.hy .tag{background:var(--amber-dim); color:var(--amber)}
+
+/* chooser */
+.chooser .q{display:flex; gap:8px; flex-wrap:wrap; margin:10px 0 16px}
+.chooser button{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:999px; padding:7px 13px; cursor:pointer; font-size:.9rem}
+.chooser button.on{background:var(--violet); border-color:var(--violet); color:#fff}
+.chooser .res{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:8px}
+
+/* use cases */
+.uc{display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:14px}
+.uc .card{display:flex; flex-direction:column; gap:6px}
+.uc .who{font-size:.8rem; color:var(--faint)}
+.uc .why{font-size:.88rem; color:var(--muted); border-top:1px dashed var(--line); padding-top:8px; margin-top:4px}
+
+/* roadmap accordion */
+.lvl{border:1px solid var(--line); border-radius:14px; margin:10px 0; background:var(--panel); overflow:hidden}
+.lvl summary{cursor:pointer; padding:14px 18px; font-weight:700; display:flex; justify-content:space-between; align-items:center; list-style:none}
+.lvl summary::-webkit-details-marker{display:none}
+.lvl summary::after{content:"+"; color:var(--faint); font-size:1.3rem}
+.lvl[open] summary::after{content:"−"}
+.lvl .ep{padding:0 18px 14px; display:grid; gap:8px}
+.ep div{display:grid; grid-template-columns:44px 1fr; gap:10px; font-size:.93rem}
+.ep div span:first-child{color:var(--faint); font-variant-numeric:tabular-nums}
+.ep div.now span{color:var(--mint)} .ep div.now span:first-child{font-weight:700}
+
+/* glossary */
+.gloss-search{width:100%; max-width:420px; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:1rem; margin:8px 0 16px}
+.gloss{display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px}
+.gl{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px}
+.gl b{display:block; margin-bottom:4px} .gl span{font-size:.9rem; color:var(--muted)} .gl i{display:block; font-size:.8rem; color:var(--faint); font-style:normal; margin-top:6px}
+
+/* quiz */
+.qz{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin:12px 0}
+.qz .qq{font-weight:700; margin-bottom:10px}
+.qz .op{display:grid; gap:8px}
+.qz .op button{text-align:left; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:10px 14px; cursor:pointer; font-size:.95rem}
+.qz .op button:hover{border-color:var(--violet)}
+.qz .op button.right{border-color:var(--mint); background:var(--mint-dim)}
+.qz .op button.wrong{border-color:var(--rose); background:var(--rose-dim)}
+.qz .ex{margin-top:10px; font-size:.92rem; color:var(--muted); display:none}
+.qz.done .ex{display:block}
+.score{font-size:1.1rem; font-weight:700; margin-top:14px}
+
+/* checklist */
+.chk label{display:flex; gap:10px; align-items:flex-start; padding:8px 0; border-bottom:1px dashed var(--line); cursor:pointer}
+.chk input{margin-top:5px; accent-color:var(--mint)}
+.task{background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--mint); border-radius:0 14px 14px 0; padding:16px 20px; margin:14px 0}
+.task h4{margin:0 0 8px; color:var(--text)}
+
+footer{padding:50px 0 70px; color:var(--faint); font-size:.86rem; border-top:1px solid var(--line); margin-top:40px}
+.next{background:linear-gradient(135deg,var(--violet-dim),var(--cyan-dim)); border:1px solid var(--line); border-radius:16px; padding:22px 24px; margin-top:30px}
+.next h3{margin:0 0 8px}
+
+@media (max-width:980px){
+  .hero{grid-template-columns:1fr}
+  .g3,.g4{grid-template-columns:repeat(2,1fr)}
+  .pipe{grid-template-columns:repeat(3,1fr)} .stage::after{display:none}
+}
+@media (max-width:640px){
+  body{font-size:15.5px}
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  .pipe{grid-template-columns:repeat(2,1fr)}
+  .bar{grid-template-columns:100px 1fr 60px}
+  section{padding:44px 0 10px}
+  .series{display:none}
+}
+/* ep2 extras */
+.soc{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px; box-shadow:var(--shadow)}
+.soc svg{width:100%; height:auto; display:block}
+.soc .blk{cursor:pointer}
+.soc .blk rect{transition:stroke-width .12s}
+.soc .blk:hover rect{stroke-width:3}
+.spec{display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px}
+.spec .card{display:flex; flex-direction:column; gap:4px}
+.spec .card .v{font-size:1.25rem; font-weight:800; color:var(--text)}
+.spec .card .k{font-size:.8rem; color:var(--faint)}
+.cmd{display:grid; grid-template-columns:1fr; gap:8px; margin:12px 0}
+.cmd pre{margin:0}
+.cmd .why{font-size:.86rem; color:var(--muted); padding:0 4px 8px}
+.step{display:grid; grid-template-columns:40px 1fr; gap:14px; margin:18px 0}
+.step .n{width:34px; height:34px; border-radius:50%; background:var(--violet-dim); color:var(--violet); font-weight:800; display:flex; align-items:center; justify-content:center; border:1px solid var(--violet)}
+.step h4{margin:4px 0 8px; color:var(--text)}
+.journal{width:100%; border-collapse:collapse; font-size:.9rem}
+.journal td,.journal th{border:1px solid var(--line); padding:8px 10px}
+.journal th{background:var(--panel2); color:var(--muted); text-align:left}
+.journal input{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 8px}
+/* ep3 extras */
+.path{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin:18px 0}
+.path .card{position:relative}
+.path .card .hd{font-size:1.15rem; font-weight:800; margin-bottom:6px}
+.path .card ul{margin:8px 0 0; padding-left:18px; font-size:.92rem; color:var(--muted)}
+.gen textarea{width:100%; min-height:460px; background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:14px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.5; resize:vertical}
+.copy{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:8px; padding:6px 12px; cursor:pointer; font-size:.84rem; margin-top:8px}
+.ts{border:1px solid var(--line); border-radius:12px; background:var(--panel); margin:10px 0; overflow:hidden}
+.ts summary{padding:12px 16px; cursor:pointer; font-weight:600; list-style:none; display:flex; gap:10px; align-items:center}
+.ts summary::-webkit-details-marker{display:none}
+.ts summary code{background:var(--rose-dim); color:var(--rose)}
+.ts .bd{padding:0 16px 14px; font-size:.93rem; color:var(--muted)}
+.ts .bd pre{margin:8px 0 0}
+@media (max-width:760px){.path{grid-template-columns:1fr}}
+/* ep4 extras */
+.stack{display:flex; flex-direction:column; gap:6px; margin-top:6px}
+.calc label.layer{display:flex; font-size:.9rem; color:var(--text); margin:0}
+.calc .layer input{width:auto; padding:0}
+.layer{display:flex; align-items:center; gap:10px; background:var(--bg2); border:1px solid var(--line); border-radius:10px; padding:9px 12px; cursor:pointer; font-size:.9rem; user-select:none}
+.layer input{accent-color:var(--cyan)}
+.layer.on{border-color:var(--cyan); background:var(--cyan-dim)}
+.layer .rk{margin-left:auto; font-size:.76rem; padding:2px 8px; border-radius:999px}
+.rk.lo{background:var(--mint-dim); color:var(--mint)} .rk.md{background:var(--amber-dim); color:var(--amber)} .rk.hi{background:var(--rose-dim); color:var(--rose)}
+.meter{height:16px; background:var(--bg2); border:1px solid var(--line); border-radius:8px; overflow:hidden; margin:4px 0 10px}
+.meter>div{height:100%; background:linear-gradient(90deg,var(--violet),var(--cyan),var(--mint)); transition:width .2s}
+.split{display:flex; height:34px; border-radius:10px; overflow:hidden; border:1px solid var(--line); margin:8px 0 4px}
+.split>div{display:flex; align-items:center; justify-content:center; font-size:.78rem; color:#fff; white-space:nowrap; overflow:hidden; transition:flex-grow .2s}
+.legend{display:flex; gap:14px; flex-wrap:wrap; font-size:.82rem; color:var(--muted)}
+.legend i{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:middle}
+.ts{border:1px solid var(--line); border-radius:12px; background:var(--panel); margin:10px 0; overflow:hidden}
+.ts summary{padding:12px 16px; cursor:pointer; font-weight:600; list-style:none}
+.ts summary::-webkit-details-marker{display:none}
+.ts summary code{background:var(--rose-dim); color:var(--rose)}
+.ts .bd{padding:0 16px 14px; font-size:.93rem; color:var(--muted)}
+.ts .bd pre{margin:8px 0 0}
+.opt{display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin:16px 0}
+.opt .card .hd{font-weight:800; font-size:1.05rem; margin-bottom:4px}
+.opt .card .tg{font-size:.78rem; color:var(--faint); margin-bottom:8px}
+@media (max-width:900px){.opt{grid-template-columns:1fr}}
+/* ep5 extras */
+.tree{background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:16px 18px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.6; overflow-x:auto; white-space:pre}
+.tree .d{color:#8fd3ff} .tree .c{color:#7a80b0}
+.planner .grp{border:1px solid var(--line); border-radius:12px; padding:10px 14px; margin:8px 0; background:var(--bg2)}
+.planner .grp h5{margin:0 0 6px; font-size:.95rem}
+.planner label.it{display:flex; gap:8px; align-items:center; font-size:.88rem; color:var(--text); margin:3px 0}
+.planner label.it input{width:auto; padding:0}
+.planner label.it span.sz{margin-left:auto; color:var(--faint); font-variant-numeric:tabular-nums}
+.trust{display:inline-block; font-size:.76rem; padding:2px 8px; border-radius:999px}
+.t1{background:var(--mint-dim); color:var(--mint)} .t2{background:var(--cyan-dim); color:var(--cyan)} .t3{background:var(--amber-dim); color:var(--amber)} .t4{background:var(--rose-dim); color:var(--rose)}
+/* ep6 extras */
+.graphbox{background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:14px; box-shadow:var(--shadow)}
+.graphbox svg{width:100%; height:auto; display:block}
+.graphbox .gn rect{fill:var(--bg2); stroke:var(--line); stroke-width:1.5; rx:9; transition:all .15s}
+.graphbox .gn{cursor:pointer}
+.graphbox .gn text{fill:var(--text); font-size:11.5px; font-family:inherit}
+.graphbox .gn text.t2{fill:var(--muted); font-size:9.5px}
+.graphbox .gn.sel rect{stroke:var(--violet); stroke-width:3}
+.graphbox .gn.run rect{fill:var(--amber-dim); stroke:var(--amber); stroke-width:2.5}
+.graphbox .gn.cache rect{opacity:.55}
+.graphbox path.e{fill:none; stroke-width:2.2; opacity:.85}
+.graphbox .ord{fill:var(--violet); font-size:10px; font-weight:700}
+.chips{display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 6px}
+.chips button{border:1px solid var(--line); background:var(--bg2); color:var(--text); border-radius:999px; padding:6px 11px; cursor:pointer; font-size:.84rem}
+.chips button.on{background:var(--amber); border-color:var(--amber); color:#1b1e3a}
+.twocol{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+.twocol pre{margin:0; font-size:.8rem; max-height:440px}
+.twocol h5{margin:0 0 6px; font-size:.9rem; color:var(--muted)}
+.kbd{display:inline-block; font-family:ui-monospace,Menlo,monospace; font-size:.82rem; padding:1px 7px; border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; background:var(--bg2)}
+.tdot{display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:6px; vertical-align:middle}
+@media (max-width:860px){.twocol{grid-template-columns:1fr}}
+/* ep7 extras */
+.plot{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:8px}
+.plot svg{width:100%; height:auto; display:block}
+.plot text{fill:var(--muted); font-size:11px; font-family:inherit}
+.plot .ax{stroke:var(--line); stroke-width:1}
+.plot .bd{stroke:var(--rose); stroke-width:1.5; stroke-dasharray:5 4}
+.plot .cur{fill:none; stroke-width:2.6}
+.plot .usr{stroke:var(--text); stroke-width:1.5; stroke-dasharray:3 3}
+.rubric td input{width:60px}
+/* ep8 extras */
+.frame{position:relative; background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:10px}
+.frame svg{width:100%; height:auto; display:block}
+.frame .src{fill:var(--cyan-dim); stroke:var(--cyan); stroke-width:2}
+.frame .crop{fill:none; stroke:var(--amber); stroke-width:2.5; stroke-dasharray:6 4}
+.frame .cut{fill:var(--rose-dim)}
+.frame text{fill:var(--muted); font-size:12px; font-family:inherit}
+/* ep9 extras */
+.flow{display:grid; grid-template-columns:repeat(7,1fr); gap:8px; margin:16px 0}
+.flow .stage::after{right:-9px}
+.flow .stage .ds{font-size:.74rem}
+.warnline{color:var(--rose); font-size:.86rem; margin-top:6px}
+@media (max-width:980px){.flow{grid-template-columns:repeat(4,1fr)}}
+@media (max-width:640px){.flow{grid-template-columns:repeat(2,1fr)}}
+/* ep10 extras */
+.sc textarea{width:100%; min-height:130px; background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:12px; font-family:ui-monospace,Menlo,monospace; font-size:.86rem; line-height:1.55; resize:vertical}
+.sc input[type=text]{width:100%}
+.sc .warn{color:var(--amber); font-size:.86rem; margin:6px 0 0}
+.sc .wc{font-size:.8rem; color:var(--faint)}
+.vocab td:first-child{white-space:nowrap; font-weight:600}
+.vocab td code{white-space:nowrap}
+/* ep11 extras */
+.mbar{display:flex; height:30px; border-radius:9px; overflow:hidden; border:1px solid var(--line); background:var(--bg2); margin:8px 0 4px; position:relative}
+.mbar>div{display:flex; align-items:center; justify-content:center; font-size:.72rem; color:#fff; white-space:nowrap; overflow:hidden}
+.mbar .cap{position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--rose)}
+.chk2 label{display:inline-flex; gap:6px; align-items:center; margin:2px 12px 2px 0; font-size:.86rem; color:var(--text)}
+.chk2 input{width:auto}
+.np td input,.np td select{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:6px; padding:5px 6px}
+.verdict{font-weight:800; font-size:1.05rem}
+/* ep12 extras */
+.rec{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:12px 14px; margin-top:10px}
+.rec b.big{font-size:1.05rem}
+.rec ol{margin:6px 0 0; padding-left:20px; font-size:.9rem}
+/* ep13 extras */
+.gen textarea{width:100%; min-height:150px; background:var(--code-bg); color:#dfe3ff; border:1px solid var(--line); border-radius:12px; padding:12px; font-family:ui-monospace,Menlo,monospace; font-size:.84rem; line-height:1.5; resize:vertical}
+.chk2 label{display:inline-flex; gap:6px; align-items:center; margin:2px 12px 2px 0; font-size:.86rem; color:var(--text)}
+.chk2 input{width:auto}
+/* ep14 extras */
+.sus{display:grid; gap:8px; margin-top:10px}
+.sus .it{background:var(--bg2); border:1px solid var(--line); border-radius:10px; padding:10px 12px}
+.sus .it b{color:var(--text)}
+.sus .it .sc{float:right; font-size:.78rem; color:var(--faint)}
+.sus .it .ex{font-size:.86rem; color:var(--muted); margin-top:4px}
+.heat td.h0{background:transparent} .heat td.h1{background:var(--amber-dim)} .heat td.h2{background:var(--rose-dim); color:var(--rose); font-weight:700}
+.heat td{text-align:center} .heat td:first-child{text-align:left}
+/* ep15 extras */
+.cspec{display:flex; gap:0; border-radius:10px; overflow:hidden; border:1px solid var(--line); margin:10px 0 4px}
+.cspec>div{flex:1; padding:8px 6px; font-size:.76rem; text-align:center; color:#fff}
+.cspec>div.on{outline:3px solid var(--text); outline-offset:-3px; font-weight:700}
+/* ep16 extras */
+.lrow{display:grid; grid-template-columns:1.4fr 1fr .8fr .8fr; gap:8px; margin:6px 0}
+.lrow select,.lrow input{width:100%; background:var(--bg2); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px}
+.passes{font-family:ui-monospace,Menlo,monospace; font-size:.82rem; color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-in">
+    <div class="series"><a href="pgx-comfyui-video-index.html" title="전체 목차" style="color:inherit;text-decoration:none">☰ 목차</a> · <b>PGX × ComfyUI</b> 고화질 동영상 생성 실습 · 16편 / 22편</div>
+    <nav class="topnav" id="topnav">
+      <a href="#s1">LoRA란</a><a href="#s2">종류</a><a href="#s3">어디에 거나</a><a href="#s4">강도·스택</a><a href="#s5">출처·라이선스</a><a href="#s6">증류 LoRA</a><a href="#s7">스텝 캐싱</a><a href="#s8">트레이드오프 측정</a><a href="#s9">실습</a><a href="#s10">트러블슈팅</a><a href="#s11">용어</a><a href="#s12">퀴즈</a><a href="#s13">과제</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" aria-label="테마 전환">☾ 다크</button>
+  </div>
+  <div class="progress" id="progress"></div>
+</div>
+
+<main class="wrap">
+
+<header class="hero">
+  <div>
+    <div class="meta" style="margin:0 0 18px">
+      <span class="pill v">Level 4 · 제어와 커스터마이즈</span><span class="pill">16편 / 22편</span><span class="pill">읽기 60분 + 실습 하루</span>
+    </div>
+    <h1>LoRA 활용<br>모델을 바꾸지 않고 모델을 바꾸기</h1>
+    <p class="sub">LoRA는 수십 GB짜리 모델 옆에 붙이는 수백 MB짜리 "변경분"입니다. 화풍을 입히고, 특정 캐릭터를 기억시키고, 특정 동작을 가르치고, 무엇보다 PGX에서 가장 큰 레버인 <strong>스텝 수 줄이기</strong>(증류 LoRA)를 가능하게 합니다. 이 편은 LoRA의 원리와 MoE 두 전문가에 거는 법, 강도·조합, 출처와 라이선스, 그리고 4·8편부터 예고해 온 4스텝 생성의 속도와 품질·움직임 트레이드오프를 14편 지표로 잽니다.</p>
+    <div class="meta">
+      <span class="pill c">저랭크 적응 ΔW = B·A</span><span class="pill c">high / low 전문가별 강도</span><span class="pill c">Lightning · LightX2V 4스텝</span><span class="pill m">lora_info.py</span>
+    </div>
+  </div>
+  <div class="calc" id="rCalc" style="margin:0">
+    <h4>가속 레시피 계산기 — 스텝·CFG·캐싱이 시간을 어떻게 줄이나</h4>
+    <div class="row">
+      <div><label>작업</label><select id="r_job">
+        <option value="14,832,480,33">Wan 14B · 480p · 33f</option><option value="14,832,480,81">Wan 14B · 480p · 81f</option><option value="14,1280,720,81" selected>Wan 14B · 720p · 81f</option><option value="5,1280,704,121">Wan 5B · 720p · 121f</option></select></div>
+      <div><label>레시피</label><select id="r_rec">
+        <option value="base">기준: 20스텝(10+10) · CFG 3.5</option>
+        <option value="l4" selected>LightX2V 4스텝(2+2) · CFG 1</option>
+        <option value="l8">LightX2V 8스텝(4+4) · CFG 1</option>
+        <option value="hyb">혼합 3샘플러: high 무LoRA 2 + high LoRA 2 + low LoRA 2</option>
+        <option value="ec">기준 + 스텝 캐싱(약 40% 생략 가정)</option></select></div>
+      <div><label>실효 TFLOPS (11편 보정값)</label><input type="number" id="r_tf" value="80"></div>
+      <div><label>Sage 배수 (4편)</label><input type="number" id="r_sg" value="1" step="0.1"></div>
+    </div>
+    <div class="out">
+      <div class="kpi c"><div class="l">모델 추론 횟수</div><div class="n" id="r_pass">—</div><div class="passes" id="r_pd"></div></div>
+      <div class="kpi m"><div class="l">디노이징 예상</div><div class="n" id="r_t">—</div><div class="s" id="r_base"></div></div>
+      <div class="kpi v"><div class="l">가속 배수</div><div class="n" id="r_x">—</div></div>
+      <div class="kpi a"><div class="l">위험</div><div class="n" id="r_risk" style="font-size:.95rem">—</div></div>
+    </div>
+    <p class="note">추론 1회 = 스텝 1개 × (CFG &gt; 1이면 2, 아니면 1). 시간은 11편 모델로 계산합니다. 품질·움직임은 실습 2에서 14편 지표로 잽니다.</p>
+  </div>
+</header>
+
+<div class="prose">
+<div class="callout key"><b>이 편을 마치면</b>
+<ul style="margin:0">
+<li>LoRA의 원리(저랭크 변경분·강도·패치)를 설명하고, 파일 헤더로 랭크·대상 층·기반 모델을 알아낼 수 있다</li>
+<li>스타일·캐릭터·동작·증류 LoRA를 구분하고, Wan 2.2 MoE의 high·low 전문가에 역할에 맞게 걸 수 있다</li>
+<li>여러 LoRA의 강도를 조절하고 조합할 때 생기는 간섭을 알아볼 수 있다</li>
+<li>LoRA의 출처·라이선스·초상권을 확인하고 매니페스트로 관리할 수 있다</li>
+<li>LightX2V 4·8스텝과 혼합 3샘플러를 구성하고, 속도와 움직임·품질의 트레이드오프를 숫자로 비교할 수 있다</li>
+<li>스텝 캐싱(EasyCache 등)을 언제 쓰고 언제 피할지 판단할 수 있다</li>
+</ul></div>
+</div>
+
+<!-- ===================== 1 ===================== -->
+<section id="s1">
+<div class="sec-head"><span class="sec-num">1장</span><h2>LoRA란 — 큰 행렬 옆의 작은 변경분</h2></div>
+<div class="prose">
+<p class="lead">DiT의 선형층 가중치 W는 예를 들어 5120×5120 행렬입니다. 이것을 통째로 다시 학습하는 대신, 같은 크기의 변경분 ΔW를 <strong>두 개의 가는 행렬의 곱</strong>으로 표현해 그것만 학습하는 것이 LoRA(Low-Rank Adaptation)입니다.</p>
+<pre><code>W' = W + 강도 × (α ÷ r) × B · A        A: r × 입력차원,  B: 출력차원 × r,  r(랭크) = 보통 16~128
+예: 5120×5120 층 하나 = 2,620만 값  →  랭크 32 LoRA = 32×5120 + 5120×32 = 33만 값 (약 1/80)</code></pre>
+<ul>
+<li><strong>작다</strong>: Wan 14B 전체에 랭크 32~64를 걸어도 수백 MB. 여러 개를 내려받아 바꿔 끼우기 쉽습니다.</li>
+<li><strong>강도로 조절한다</strong>: 같은 파일을 0.5로 걸면 변화가 절반, 1.0이면 학습한 대로. 1을 넘기면 과장됩니다.</li>
+<li><strong>실행 비용이 거의 없다</strong>: ComfyUI는 모델을 올릴 때 LoRA를 가중치에 더해 넣습니다(패치). 샘플링 중 추가 연산이 없으므로 스텝당 시간은 그대로입니다. 강도를 바꾸면 다시 패치하는 몇 초가 들고, 4편의 torch.compile을 쓰고 있다면 재컴파일이 일어납니다 — 4편 5장대로 LoRA를 컴파일 앞에 둡니다.</li>
+<li><strong>바꿀 수 있는 것의 한계</strong>: 랭크가 낮은 변경분이므로 "새 기능"보다 "기존 능력의 방향 조정"에 강합니다. 화풍·특정 인물·특정 동작·스텝 수 단축은 잘 되고, 모델이 원래 못 하는 해상도·길이를 LoRA로 얻기는 어렵습니다.</li>
+</ul>
+<h3>헤더로 LoRA 알아보기</h3>
+<p>받은 LoRA가 어느 모델용인지, 어떤 층을 바꾸는지 파일만 보고 알 수 있으면 사고가 줄어듭니다. 5편 inspect_st.py처럼 헤더만 읽는 도구입니다.</p>
+<pre><code># /data/tools/lora_info.py   사용: python3 lora_info.py 파일.safetensors [파일2 ...]
+# LoRA 파일의 헤더만 읽어 (가중치를 올리지 않고) 랭크·대상 층·용량·메타데이터(학습 기반 모델·트리거 단어)를 보여 준다
+import collections, json, math, re, struct, sys
+def header(p):
+    with open(p, "rb") as f:
+        n = struct.unpack("&lt;Q", f.read(8))[0]; return json.loads(f.read(n))
+def kind(name):
+    n = name.lower()
+    if "cross_attn" in n or "attn2" in n: return "크로스 어텐션"
+    if "self_attn" in n or "attn1" in n: return "셀프 어텐션"
+    if "ffn" in n or "ff." in n or "mlp" in n: return "FFN"
+    if "modulation" in n or "norm" in n: return "변조·정규화"
+    return "기타"
+for p in sys.argv[1:]:
+    h = header(p); meta = h.pop("__metadata__", {}) or {}
+    downs = {k: v for k, v in h.items() if re.search(r"(lora_down|lora_A)\.weight$", k)}
+    ranks = collections.Counter(v["shape"][0] for v in downs.values())
+    blocks = sorted({int(m.group(1)) for k in downs for m in [re.search(r"blocks[._](\d+)[._]", k)] if m})
+    kinds = collections.Counter(kind(k) for k in downs)
+    params = sum(math.prod(v["shape"]) for v in h.values())
+    dt = collections.Counter(v["dtype"] for v in h.values())
+    print(f"\n== {p}")
+    print(f"  LoRA 모듈 {len(downs)}개 · 랭크 {dict(ranks)} · 파라미터 {params / 1e6:.1f}M · dtype {dict(dt)}")
+    if blocks: print(f"  대상 블록 {blocks[0]}~{blocks[-1]} ({len(blocks)}개) · 층 종류 {dict(kinds)}")
+    has_alpha = any(k.endswith(".alpha") for k in h)
+    print(f"  alpha 텐서 {'있음 (배율 = alpha ÷ 랭크)' if has_alpha else '없음 (alpha = 랭크로 간주, 배율 1)'}")
+    keys = [k for k in meta if re.match(r"(ss_(base_model|sd_model_name|network_dim|network_alpha|output_name|training_comment|resolution|num_train_images)|modelspec\.|base_model|trigger|description)", k)]
+    for k in keys: print(f"  meta {k}: {str(meta[k])[:90]}")
+    if "ss_tag_frequency" in meta:
+        try:
+            tags = collections.Counter()
+            for d in json.loads(meta["ss_tag_frequency"]).values(): tags.update(d)
+            print("  자주 쓰인 캡션 태그(트리거 후보):", ", ".join(t for t, _ in tags.most_common(8)))
+        except Exception: pass
+    if not keys and not meta: print("  메타데이터 없음 — 출처 페이지에서 기반 모델·트리거 단어·권장 강도를 확인해 매니페스트에 적는다")
+    names = " ".join(downs)[:4000]
+    guess = "Wan 계열 DiT(blocks.N)" if re.search(r"blocks[._]\d+", names) else "알 수 없음"
+    print(f"  구조 추정: {guess}")
+</code></pre>
+<p>이 편을 쓰며 두 가지 흔한 저장 방식(Diffusers식 <code>lora_A/lora_B</code>, kohya식 <code>lora_down/lora_up</code> + <code>alpha</code> + <code>ss_</code> 메타데이터)으로 만든 시험 파일로 확인했습니다. 학습 도구가 남긴 메타데이터에 기반 모델 이름과 캡션 태그가 있으면 트리거 단어 후보가 나옵니다. 메타데이터가 없는 파일이 많으므로, 그때는 출처 페이지의 정보를 5편 매니페스트에 직접 적습니다(5장).</p>
+</div>
+</section>
+
+<!-- ===================== 2 ===================== -->
+<section id="s2">
+<div class="sec-head"><span class="sec-num">2장</span><h2>LoRA의 종류</h2></div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>종류</th><th>바꾸는 것</th><th>트리거 단어</th><th>주로 거는 곳 (Wan 14B)</th><th>위험</th></tr></thead>
+<tbody>
+<tr><td><strong>스타일</strong></td><td>화풍·색감·질감 (애니메이션, 필름, 수채화)</td><td>있는 경우 많음</td><td>low 중심, high는 약하게</td><td>강하면 움직임이 둔해지고 프롬프트 무시</td></tr>
+<tr><td><strong>캐릭터·주체</strong></td><td>특정 인물·캐릭터·제품의 외형</td><td>거의 항상 있음</td><td>low 중심 (+ high 약하게, 실루엣·체형)</td><td>정체성 고정 대신 다양성 감소. 실존 인물은 금지·동의 필요(5장)</td></tr>
+<tr><td><strong>동작·카메라</strong></td><td>특정 움직임(회전, 춤, 특정 카메라 무브)</td><td>있음</td><td>high 중심 — 움직임은 high-noise 구간에서 정해진다(7편 2장)</td><td>모든 영상이 그 동작으로 끌려감</td></tr>
+<tr><td><strong>증류 (속도)</strong></td><td>적은 스텝·CFG 1로 결과가 나오게</td><td>없음</td><td>high·low 각각 전용 파일 한 쌍</td><td>움직임 역동성·다양성 감소(6장)</td></tr>
+<tr><td>품질 보정</td><td>디테일·선명도·특정 결함 감소</td><td>없음</td><td>low</td><td>과하면 플라스틱 질감</td></tr>
+<tr><td>제어 보조</td><td>제어 신호 해석(예: LTX의 IC-LoRA 계열)</td><td>없음</td><td>모델별</td><td>해당 워크플로 전용</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose"><p>9편 LTX의 "distilled LoRA"(2단계 정제용)와 14편 Hunyuan의 "CFG 증류 변형"도 같은 아이디어입니다. 앞의 것은 LoRA로, 뒤의 것은 모델 전체를 증류해 배포한 것입니다.</p></div>
+</section>
+
+<!-- ===================== 3 ===================== -->
+<section id="s3">
+<div class="sec-head"><span class="sec-num">3장</span><h2>어디에 거나 — 모델 호환과 두 전문가</h2></div>
+<div class="prose">
+<h3>호환 규칙</h3>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>LoRA가 학습된 모델</th><th>Wan 2.2 14B (T2V·I2V)</th><th>Wan 2.2 5B</th><th>LTX-2.3 · Hunyuan 1.5</th></tr></thead>
+<tbody>
+<tr><td>Wan 2.2 14B 전용 (high·low 한 쌍)</td><td class="ok">각 전문가에 맞는 파일을</td><td class="no">불가 (층 크기가 다름)</td><td class="no">불가</td></tr>
+<tr><td>Wan 2.1 14B</td><td class="so">층 구조가 같아 로드되는 경우가 많다. low 쪽에서 효과가 비슷하고 high 쪽은 결과가 달라질 수 있어 강도를 따로 실험</td><td class="no">불가</td><td class="no">불가</td></tr>
+<tr><td>Wan 2.2 5B</td><td class="no">불가</td><td class="ok">가능</td><td class="no">불가</td></tr>
+<tr><td>T2V용 ↔ I2V용</td><td colspan="3">같은 크기라 로드는 되지만 학습 조건이 달라 결과가 어긋나기 쉽다. 증류 LoRA는 T2V·I2V 전용 파일이 따로 있다 — 짝을 맞춘다. 15편 VACE-Fun·Fun Control은 T2V A14B 계열 기반이라 T2V LoRA가 대체로 로드되지만 실험으로 확인</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<p>로드 때 "키가 일치하지 않는다(lora key not loaded)"는 경고가 몇 개 뜨는 것은 흔합니다(모델에 없는 보조 키). 수백 개가 뜨거나 효과가 전혀 없으면 기반 모델이 다른 것입니다 — lora_info.py의 구조 추정·메타데이터로 확인합니다.</p>
+<h3>두 전문가에 따로 건다</h3>
+<p>7편 2장에서 high-noise 전문가는 구도·큰 움직임을, low-noise 전문가는 질감·윤곽·조명을 맡는다고 했습니다. LoRA도 그 역할에 맞춰 겁니다. ComfyUI에서는 두 모델 갈래(로더 → LoraLoaderModelOnly → ModelSamplingSD3)에 각각 LoRA 로더를 두고 강도를 따로 줍니다.</p>
+<pre><code>UNETLoader(high) → LoraLoaderModelOnly(style, 0.3) → LoraLoaderModelOnly(lightx2v_high, 1.0) → ModelSamplingSD3 → KSamplerAdvanced(high)
+UNETLoader(low)  → LoraLoaderModelOnly(style, 0.9) → LoraLoaderModelOnly(lightx2v_low, 1.0)  → ModelSamplingSD3 → KSamplerAdvanced(low)</code></pre>
+<ul>
+<li>스타일·캐릭터: low를 강하게(0.8~1.0), high는 약하게(0.2~0.5). high에서 강하면 구도·움직임이 그 LoRA의 학습 영상 쪽으로 끌려 정적으로 변합니다.</li>
+<li>동작·카메라: high를 강하게. low에만 걸면 효과가 거의 없습니다.</li>
+<li>CLIP 강도가 있는 로더(LoraLoader)는 텍스트 인코더도 바꾸는데, 비디오 LoRA 대부분은 DiT만 학습하므로 <strong>LoraLoaderModelOnly</strong>를 씁니다.</li>
+</ul>
+</div>
+</section>
+
+<!-- ===================== 4 ===================== -->
+<section id="s4">
+<div class="sec-head"><span class="sec-num">4장</span><h2>강도와 조합 — 더하기지만 독립은 아니다</h2></div>
+<div class="prose">
+<p>여러 LoRA를 걸면 변경분이 단순히 더해집니다(1장 식). 순서는 수학적으로 상관없습니다. 그러나 두 LoRA가 같은 층을 서로 다른 방향으로 밀면 둘 다 약해지거나, 합쳐져 과해집니다.</p>
+<ul>
+<li><strong>강도 합 기준</strong>: 같은 전문가에 건 스타일·캐릭터 LoRA의 강도 합이 1.5를 넘으면 과장·화면 깨짐이 잦습니다. 증류 LoRA는 "속도용 기반"으로 따로 생각해 1.0을 유지하고, 나머지를 조정합니다.</li>
+<li><strong>한 번에 하나씩 넣는다</strong>: 14편 진단 원칙. 스타일 하나 → 확인 → 캐릭터 추가 → 확인.</li>
+<li><strong>트리거 단어</strong>를 프롬프트에 넣지 않으면 효과가 약하게 나오는 LoRA가 많습니다. 반대로 여러 LoRA의 트리거 단어가 섞이면 서로를 불러냅니다.</li>
+<li><strong>fp8 기반 모델 + LoRA</strong>: 4편 6장의 fp8 가중치 위에 LoRA를 더하면 합친 값이 다시 fp8로 표현되며 작은 변경분이 일부 묻힐 수 있습니다. LoRA 효과를 판단하거나 최종본을 만들 때는 bf16 기반(5편)으로.</li>
+</ul>
+</div>
+<div class="calc" id="sCalc">
+  <h4>LoRA 스택 점검기</h4>
+  <div class="lrow" style="font-size:.8rem;color:var(--muted)"><span>LoRA 종류</span><span>기반 모델</span><span>high 강도</span><span>low 강도</span></div>
+  <div id="sRows"></div>
+  <div class="rec" id="sOut"></div>
+</div>
+</section>
+
+<!-- ===================== 5 ===================== -->
+<section id="s5">
+<div class="sec-head"><span class="sec-num">5장</span><h2>출처·라이선스·초상권</h2></div>
+<div class="prose">
+<ul>
+<li><strong>형식</strong>: safetensors만(5편 2장). LoRA는 개인이 올린 파일이 대부분이라 pickle 파일의 위험이 더 큽니다.</li>
+<li><strong>라이선스는 두 겹</strong>: 기반 모델 라이선스(Wan Apache 2.0, LTX·Hunyuan 커뮤니티 라이선스 — 5편 3장) 위에 LoRA 제작자의 라이선스가 얹힙니다. "비상업 전용" LoRA를 고객 납품물에 쓰면 안 됩니다. 라이선스 표기가 없으면 상업 사용을 하지 않는 것이 안전합니다.</li>
+<li><strong>학습 데이터의 권리</strong>: 특정 작가의 화풍, 특정 애니메이션 캐릭터, 브랜드를 학습한 LoRA는 결과물이 저작권·상표권 문제를 일으킬 수 있습니다. 고객 작업에는 직접 만든 LoRA(17편)나 권리가 분명한 것을 씁니다.</li>
+<li><strong>실존 인물 LoRA</strong>: 동의 없는 실존 인물 LoRA는 받지도 쓰지도 않습니다. 사내 인물이라도 본인 서면 동의와 사용 범위를 정합니다(14편 7장, 22편).</li>
+<li><strong>매니페스트에 적을 것</strong>: 출처 URL·제작자·라이선스·기반 모델(2.1/2.2, T2V/I2V, high/low)·랭크·트리거 단어·권장 강도·SHA-256. 5편 fetch.py 계획 파일에 <code>"license"</code>, <code>"pair"</code>와 함께 <code>"trigger"</code>, <code>"strength"</code> 필드를 추가해 씁니다.</li>
+</ul>
+</div>
+</section>
+
+<!-- ===================== 6 ===================== -->
+<section id="s6">
+<div class="sec-head"><span class="sec-num">6장</span><h2>증류 LoRA — Lightning · LightX2V로 4스텝</h2></div>
+<div class="prose">
+<p class="lead">4편 1장의 레버 우선순위 1번이 "스텝 수 줄이기"였습니다. 증류 LoRA는 20~50스텝 모델이 4~8스텝에 도달하도록, 그리고 CFG 없이(1) 프롬프트를 따르도록 학습한 변경분입니다. 스텝이 1/5, 스텝당 추론이 1/2이라 디노이징 작업량이 약 1/10이 됩니다. 2편 3장에서 정정한 대로 비디오는 연산 바운드이므로 이 1/10이 거의 그대로 시간에 반영됩니다.</p>
+<h3>공식 기본 설정 (Wan 2.2 T2V 4스텝 LoRA)</h3>
+</div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>설정</th><th>값</th><th>메모</th></tr></thead>
+<tbody>
+<tr><td>파일</td><td>high용 · low용 한 쌍 (5편 "선택"으로 받은 <code>wan2.2_t2v_lightx2v_4steps_lora_*_high_noise</code> · <code>_low_noise</code>, I2V는 별도 쌍)</td><td>버전(v1, v1.1, 날짜판)이 여럿 — 매니페스트에 기록</td></tr>
+<tr><td>강도</td><td>high 1.0 · low 1.0</td><td>움직임이 부족하면 high를 0.6~0.8로(아래)</td></tr>
+<tr><td>스텝</td><td>4 (high 2 + low 2)</td><td>두 KSamplerAdvanced 모두 총 스텝 4, 분할 2</td></tr>
+<tr><td>CFG</td><td>1</td><td>네거티브는 무시된다(10편 7장)</td></tr>
+<tr><td>샘플러 · 스케줄러</td><td>euler · simple</td><td>커뮤니티에서는 lcm·dpmpp_2m도 비교됨</td></tr>
+<tr><td>shift</td><td>5</td><td>7편 기본(8)보다 낮다. 7편 계산기로 shift 5·4스텝의 전환 지점이 2인지 확인해 보세요</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose">
+<h3>알려진 대가 — 움직임이 줄어든다</h3>
+<p>공식 저장소 토론과 커뮤니티에서 반복해서 나오는 보고는 "증류 LoRA를 쓰면 움직임이 작아지고 슬로모션처럼 느려진다"입니다. 15편의 Fun Control 템플릿 설명도 같은 경고를 적어 둡니다. 움직임은 high-noise 구간에서 정해지는데(7편 2장), 그 구간을 2스텝·CFG 1로 지나가면 큰 움직임을 결정할 여유가 줄기 때문으로 이해할 수 있습니다. 대처는 세 가지입니다.</p>
+</div>
+<div class="grid g3" style="margin:14px 0">
+  <div class="card v"><h4>① high 강도 낮추기</h4><p>high의 증류 LoRA를 0.6~0.8로, low는 1.0. 스텝을 조금 늘리고(4+4) high에 CFG 2~3.5를 다시 주는 조합도 쓰인다(CFG &gt; 1이면 그 구간은 추론 2회).</p></div>
+  <div class="card c"><h4>② 혼합 3샘플러</h4><p>KSamplerAdvanced 세 개: <strong>high · LoRA 없음 · CFG 3.5</strong>로 처음 1~2스텝(움직임 결정) → <strong>high + 증류 LoRA · CFG 1</strong> → <strong>low + 증류 LoRA · CFG 1</strong>. 7편의 두 샘플러 연결 규칙(add_noise·leftover)을 세 개로 늘린 것이다.</p></div>
+  <div class="card a"><h4>③ 움직임 강화 판</h4><p>증류 LoRA 제작진이 "역동적인 영상용"으로 따로 낸 high 판(이름에 dyno 등)을 high에만 쓴다. 저장소의 최신 안내를 확인하고 5편 절차로 받는다.</p></div>
+</div>
+<div class="prose">
+<h3>혼합 3샘플러 연결 (총 스텝 6 예)</h3>
+<pre><code>KSamplerAdvanced #1  model: high (LoRA 없음)          cfg 3.5  steps 6  start 0  end 2   add_noise enable   leftover enable
+KSamplerAdvanced #2  model: high + lightx2v_high 1.0   cfg 1    steps 6  start 2  end 4   add_noise disable  leftover enable
+KSamplerAdvanced #3  model: low  + lightx2v_low  1.0   cfg 1    steps 6  start 4  end 10000 add_noise disable leftover disable
+# 세 샘플러 모두 같은 steps·scheduler·shift (7편 10장 트러블슈팅 3번 — 노이즈 일정 공유)</code></pre>
+<p>추론 횟수: 2스텝×2 + 2×1 + 2×1 = 8회. 기준 40회의 1/5입니다. 7편 계산기로 이 shift·스텝에서의 이상적인 high/low 전환 지점을 확인하면, 커뮤니티 레시피가 경험적으로 정해진 것임을 알 수 있습니다 — 실습 2에서 분할 지점도 바꿔 봅니다.</p>
+
+<div class="callout"><b>증류 LoRA를 쓰는 위치 — 7편 3단계 계획에서</b>
+<p>탐색(수십 회)은 4스텝으로 10배 빠르게, 확정(수 회)은 혼합 3샘플러로, 최종(1~2회)은 실습 결과에 따라 기준 20스텝 또는 혼합. 탐색 단계의 결과가 최종과 "다른 영상"이 되는 것은 7편 8장의 해상도 변경과 같은 문제이므로, 탐색에서는 프롬프트·구도·조명을 고르고 움직임의 세기는 최종에서 판단합니다.</p></div>
+</div>
+</section>
+
+<!-- ===================== 7 ===================== -->
+<section id="s7">
+<div class="sec-head"><span class="sec-num">7장</span><h2>스텝 캐싱 — 계산을 건너뛰는 또 다른 가속</h2></div>
+<div class="prose">
+<p>4편 8장에서 예고한 스텝 캐싱(EasyCache·TeaCache·MagCache 계열)은 인접 스텝 사이에 모델 출력의 변화가 작다고 판단되면 그 스텝의 계산을 건너뛰고 이전 결과를 재사용합니다. ComfyUI에는 EasyCache 계열이 코어 노드로 있고(14편 Hunyuan 템플릿에도 들어 있음), 나머지는 커스텀 노드입니다.</p>
+<ul>
+<li><strong>설정</strong>: 재사용 임계값(클수록 많이 건너뜀), 적용 시작·끝 구간(초반 구도 결정 구간은 빼는 것이 일반적). 노드마다 이름이 다르니 /object_info로 확인.</li>
+<li><strong>효과</strong>: 20스텝 이상의 정규 샘플링에서 1.5~2배. 증류 4스텝에는 건너뛸 스텝 자체가 없어 의미가 거의 없습니다 — 둘 중 하나를 고릅니다.</li>
+<li><strong>위험</strong>: 14편 원인 지도에서 형태 녹아내림(⑥)의 주원인 중 하나. 결함 진단 중에는 끄고, 최종본에서는 A/B 후 결정.</li>
+</ul>
+</div>
+</section>
+
+<!-- ===================== 8 ===================== -->
+<section id="s8">
+<div class="sec-head"><span class="sec-num">8장</span><h2>트레이드오프를 숫자로 — 무엇을 잴 것인가</h2></div>
+<div class="tbl-wrap">
+<table class="tbl">
+<thead><tr><th>축</th><th>도구</th><th>증류 LoRA에서 보는 것</th></tr></thead>
+<tbody>
+<tr><td>시간</td><td>qrun.py 실행 시간 · 11편 runs.csv</td><td>기준 대비 배수. 오버헤드(로드·디코드)가 상대적으로 커져 10배보다 작게 나온다</td></tr>
+<tr><td><strong>움직임 양</strong></td><td>14편 defect_metrics.py "움직임 양"</td><td>"슬로모션처럼 느려짐"을 숫자로. 기준 대비 비율</td></tr>
+<tr><td>플리커 · 녹아내림</td><td>defect_metrics 질감·밝기 깜빡임</td><td>스텝이 적어 생기는 결함</td></tr>
+<tr><td>구조 충실도 (제어 워크플로)</td><td>15편 control_match.py</td><td>증류 LoRA가 제어 신호를 덜 따르는가</td></tr>
+<tr><td>프롬프트 준수 · 다양성</td><td>채점표 · 시드 3개 비교</td><td>CFG 1에서 프롬프트를 덜 따르는가, 시드끼리 비슷해지는가</td></tr>
+</tbody>
+</table>
+</div>
+<div class="prose"><p>움직임 양은 장면마다 절대값이 다르므로 <strong>같은 프롬프트·시드의 기준(20스텝) 결과 대비 비율</strong>로 봅니다. 0.6 아래로 떨어지면 "눈에 띄게 느려짐"으로 기록하는 식의 랩 기준을 실습 2에서 정합니다.</p></div>
+</section>
+
+<!-- ===================== 9 ===================== -->
+<section id="s9">
+<div class="sec-head"><span class="sec-num">9장</span><h2>실습 — 증류 레시피 비교, LoRA 배치, 조합</h2></div>
+
+<div class="step"><div class="n">1</div><div><h4>LoRA 목록과 매니페스트</h4>
+<ol>
+<li>5편에서 "선택"으로 받은 T2V 4스텝 쌍이 있는지 확인하고, I2V 쌍도 같은 방법으로 받습니다(list_repo.py에 <code>lightx2v</code> 필터).</li>
+<li>라이선스가 분명한 스타일 LoRA 하나를 고릅니다(Wan 2.2 또는 2.1 14B용, 상업 사용 가능 여부 확인).</li>
+<li>모든 LoRA에 lora_info.py를 돌리고, 결과와 출처 정보(5장)를 매니페스트에 기록합니다.</li>
+</ol>
+<pre><code>for f in /data/models/loras/*.safetensors; do python3 /data/tools/lora_info.py "$f"; done | tee /data/lab/loras_info.txt</code></pre></div></div>
+
+<div class="step"><div class="n">2</div><div><h4>증류 레시피 비교 — 같은 프롬프트·시드</h4>
+<p>7편 기준 프롬프트(해변을 달리는 개 — 움직임이 큰 장면)로 Wan 14B 480p·81f를 다섯 가지로 돌립니다. 워크플로는 7편 <code>07_wan22-14b_t2v</code>를 복사해 LoRA 로더를 넣은 <code>16_wan22_l4</code>, 샘플러 세 개짜리 <code>16_wan22_hybrid</code>로 만듭니다.</p>
+<pre><code>cd /data/lab/workflows/api; Q=/data/tools/qrun.py
+python3 $Q 07_wan22-14b_t2v.api.json  --prefix ep16/A_base20                           # 기준
+python3 $Q 16_wan22_l4.api.json       --prefix ep16/B_l4                               # 4스텝 · CFG 1 · shift 5
+python3 $Q 16_wan22_l4.api.json "[IN] sampler-high.steps=8" "[IN] sampler-low.steps=8" \
+  "[IN] sampler-high.end_at_step=4" "[IN] sampler-low.start_at_step=4"  --prefix ep16/C_l8   # 8스텝(4+4)
+python3 $Q 16_wan22_l4.api.json "[IN] lora-high.strength_model=0.7"     --prefix ep16/D_l4_high07
+python3 $Q 16_wan22_hybrid.api.json   --prefix ep16/E_hybrid
+for f in /data/outputs/ep16/*.mp4; do python3 /data/tools/defect_metrics.py "$f" | grep -E "mp4|움직임|깜빡임"; done</code></pre>
+<p>LoRA 로더에 <code>[IN] lora-high</code>·<code>[IN] lora-low</code> 제목을 붙여 두면 qrun.py로 강도를 바꿀 수 있습니다(입력 이름 <code>strength_model</code>은 API JSON에서 확인). 아래 표에 시간·움직임 비율(기준 대비)·깜빡임·채점을 기록하고, "움직임 비율이 0.6 미만이면 느려짐" 같은 랩 기준을 정합니다. 시드 3개로 반복해 다양성(결과끼리 얼마나 다른가)도 봅니다.</p></div></div>
+
+<div class="step"><div class="n">3</div><div><h4>shift와 분할 지점</h4>
+<pre><code>python3 /data/tools/sweep.py 16_wan22_l4.api.json "[IN] shift-high,[IN] shift-low" shift 3,5,8</code></pre>
+<p>4스텝에서 shift가 움직임 양·디테일에 주는 영향을 봅니다. 혼합 3샘플러는 #1의 end(= #2의 start)를 1·2·3으로 바꿔, LoRA 없는 high 구간이 길수록 움직임이 회복되는지와 시간 증가를 함께 기록합니다.</p></div></div>
+
+<div class="step"><div class="n">4</div><div><h4>스타일 LoRA를 어디에 걸까</h4>
+<p>4스텝 워크플로(B)에 스타일 LoRA를 추가하고 세 배치를 비교합니다: ① low만 1.0 ② high·low 모두 1.0 ③ high 0.3 · low 0.9. 스타일이 얼마나 입혀졌는지(눈)와 움직임 양을 같이 봅니다. ②에서 움직임이 줄고 구도가 굳는다면 3장의 "스타일은 low 중심"을 확인한 것입니다. 트리거 단어를 넣은 것과 뺀 것도 한 번씩.</p></div></div>
+
+<div class="step"><div class="n">5</div><div><h4>LoRA + 제어 (15편과 조합)</h4>
+<p>15편 <code>15_vace</code>(깊이 제어 V2V)에 4스텝 LoRA 쌍을 넣어 시간과 15편 control_match.py의 윤곽 일치를 비교합니다. 제어 생성은 움직임을 신호가 정하므로, 증류 LoRA의 "움직임 감소" 문제가 덜 나타나는지 확인합니다 — 제어 워크플로가 증류 LoRA와 궁합이 좋을 수 있는 이유입니다. 호환되지 않으면(키 경고 다수·결과 깨짐) 기록하고 넘어갑니다.</p></div></div>
+
+<div class="step"><div class="n">6</div><div><h4>스텝 캐싱 A/B</h4>
+<p>기준 20스텝 Wan 워크플로와 14편 Hunyuan 템플릿에 EasyCache를 켜고 끈 두 결과를 비교합니다(시간·질감 깜빡임·녹아내림 관찰). 증류 4스텝에 캐싱을 겹쳐 효과가 거의 없는 것도 한 번 확인합니다.</p></div></div>
+
+<div class="step"><div class="n">7</div><div><h4>기본 레시피 확정과 기록</h4>
+<p>실습 결과로 7편 3단계 계획의 각 단계 레시피를 정해 <code>/data/lab/perf/profiles.md</code>(11편)에 적고, 각 레시피의 실측 시간을 11편 runs.csv에 <code>passes</code>·<code>steps</code>를 맞춰 추가합니다(calib.py가 그대로 씁니다). 매니페스트·워크플로·결과 표를 커밋합니다.</p>
+<pre><code>cp /data/tools/lora_info.py /data/lab/tools/
+cd /data/lab &amp;&amp; git add -A &amp;&amp; git commit -qm "16편: LoRA 매니페스트 + 증류 레시피 비교 + 단계별 기본 레시피"</code></pre></div></div>
+
+<div class="prose"><h3>증류 레시피 비교표</h3></div>
+<div class="tbl-wrap">
+<table class="journal" id="journal">
+<thead><tr><th>레시피</th><th>시간</th><th>움직임 비율 (기준 대비)</th><th>질감 깜빡임</th><th>채점 (20)</th><th>메모</th></tr></thead>
+<tbody id="jBody"></tbody>
+</table>
+</div>
+</section>
+
+<!-- ===================== 10 ===================== -->
+<section id="s10">
+<div class="sec-head"><span class="sec-num">10장</span><h2>트러블슈팅 — LoRA에서 만나는 10가지</h2></div>
+<details class="ts"><summary>LoRA를 걸었는데 아무 변화가 없다</summary><div class="bd">① 기반 모델이 다르다(로드 경고 다수 — lora_info.py로 확인) ② 트리거 단어를 안 썼다 ③ high에만 걸었는데 스타일 LoRA다(low에 걸 것) ④ 강도가 너무 낮다. 순서대로 확인합니다.</div></details>
+<details class="ts"><summary>"lora key not loaded" 경고가 몇 개 뜬다</summary><div class="bd">모델에 없는 보조 키(변조층 등)가 들어 있는 경우 흔합니다. 소수면 무시해도 되고, 수백 개면 기반 모델 불일치입니다.</div></details>
+<details class="ts"><summary>4스텝 결과가 슬로모션처럼 느리다</summary><div class="bd">증류 LoRA의 알려진 대가입니다(6장). high 강도 0.6~0.8, 혼합 3샘플러, 움직임 강화 판 순서로 시도하고 움직임 비율로 확인합니다. 프롬프트에 동작 속도 표현(10편)을 분명히.</div></details>
+<details class="ts"><summary>4스텝 결과가 노이즈투성이거나 뭉개진다</summary><div class="bd">CFG를 1이 아닌 값으로 두었거나(과포화·지글거림), 스텝·분할이 맞지 않거나(두 샘플러 총 스텝이 다름), I2V 영상에 T2V용 LoRA를 걸었습니다. 6장 표대로 다시 맞춥니다.</div></details>
+<details class="ts"><summary>네거티브를 고쳐도 변화가 없다 (4스텝)</summary><div class="bd">CFG 1이라 네거티브가 무시됩니다(10편 7장). 혼합 3샘플러의 첫 구간(CFG 3.5)에만 네거티브가 작동합니다.</div></details>
+<details class="ts"><summary>스타일 LoRA를 넣자 움직임이 거의 사라졌다</summary><div class="bd">high 전문가에 강하게 걸었습니다(3장). high 0.2~0.4로 낮추고 low를 유지합니다.</div></details>
+<details class="ts"><summary>LoRA 두 개를 함께 걸자 화면이 깨지거나 과장된다</summary><div class="bd">강도 합이 큽니다(4장). 하나씩 넣어 확인하고, 합을 1~1.5 안으로. 같은 층을 반대 방향으로 미는 조합이면 하나를 포기합니다.</div></details>
+<details class="ts"><summary>LoRA 강도를 바꿀 때마다 첫 실행이 오래 걸린다</summary><div class="bd">재패치(몇 초)에 더해 torch.compile을 쓰고 있다면 재컴파일입니다(4편 5장). 강도 실험 중에는 컴파일을 끕니다.</div></details>
+<details class="ts"><summary>fp8 모델에서는 LoRA 효과가 약하다</summary><div class="bd">fp8로 다시 표현되며 작은 변경분이 묻힐 수 있습니다(4장). LoRA 판단·최종본은 bf16 기반으로.</div></details>
+<details class="ts"><summary>EasyCache를 켜자 형태가 흐물거린다</summary><div class="bd">재사용 임계값이 공격적입니다(7장). 임계값을 낮추고 초반 구간을 제외하거나, 최종본에서는 끕니다. 14편 ⑥ 녹아내림 진단과 같습니다.</div></details>
+</section>
+
+<!-- ===================== 11 ===================== -->
+<section id="s11">
+<div class="sec-head"><span class="sec-num">11장</span><h2>용어 사전 (16편 추가분)</h2></div>
+<input class="gloss-search" id="glossSearch" type="search" placeholder="용어 검색 (예: 랭크, 트리거, 혼합 3샘플러)" aria-label="용어 검색">
+<div class="gloss" id="gloss"></div>
+</section>
+
+<!-- ===================== 12 ===================== -->
+<section id="s12">
+<div class="sec-head"><span class="sec-num">12장</span><h2>자가 점검 퀴즈</h2></div>
+<div class="prose"><p class="lead">12문항. 10개 이상이면 17편(LoRA 직접 학습)으로 갑니다.</p></div>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<!-- ===================== 13 ===================== -->
+<section id="s13">
+<div class="sec-head"><span class="sec-num">13장</span><h2>과제 — 17편 전에</h2></div>
+<div class="prose">
+<div class="task"><h4>과제 1 · 레시피별 처리량 다시 계산</h4>
+<p>실습 결과의 실측 시간으로 11편 밤샘 계획기와 1편·11편 과제의 "PGX 월간 처리량·견적표"를 다시 계산합니다: 탐색을 4스텝으로 바꾸면 하룻밤 탐색 수가 몇 배가 되는지, 최종 품질은 무엇으로 지키는지.</p></div>
+<div class="task"><h4>과제 2 · 17편 준비 — 학습 데이터 모으기</h4>
+<p>17편에서 캐릭터(또는 제품) LoRA를 직접 학습합니다. 대상 하나를 정하고 자료를 모읍니다: 짧은 영상 클립 10~30개(3~5초) 또는 이미지 20~50장, 다양한 각도·조명·배경. 권리가 분명한 것만(직접 촬영, 직접 생성, 동의). 15편 과제 1의 현장 영상이나 8편 제품 사진이 출발점이 될 수 있습니다.</p></div>
+<div class="task"><h4>과제 3 · 캡션 초안</h4>
+<p>모은 자료마다 한 줄 캡션을 씁니다: 트리거 단어(예: <code>pgxmug</code>) + 그 자료에서 대상이 아닌 것(배경·조명·카메라·동작). 대상 자체의 외형은 쓰지 않는 것이 일반적인 요령입니다 — 그 부분을 LoRA가 배우게 하기 위해서. 17편에서 이 원리를 설명하고 로컬 LLM(10편 리라이터)으로 캡션을 다듬습니다.</p></div>
+
+<div class="next"><h3>다음 편 예고 · 17편 LoRA 직접 학습 on PGX</h3>
+<p style="margin:0">128GB 통합 메모리는 14B 비디오 모델 LoRA 학습을 블록 스왑 없이 할 수 있는 드문 데스크톱 환경입니다. 데이터셋 구성·캡셔닝(로컬 LLM·VLM 활용), 학습 도구(musubi-tuner·diffusion-pipe 계열)의 Arm64 설치, 랭크·학습률·스텝 설정, high/low 전문가별 학습, 과적합 진단, 그리고 이 편의 방법으로 결과 LoRA를 평가하는 전 과정을 다룹니다.</p></div>
+</div>
+</section>
+
+<footer>
+<div>PGX × ComfyUI 고화질 동영상 생성 실습 가이드 · 16편 / 22편 · 2026년 10월 기준. 증류 LoRA의 공식 권장 설정(4스텝·CFG 1·euler·shift 5)은 lightx2v 저장소 안내 기준이며, 움직임 감소와 그 대처는 공식 토론·커뮤니티 보고를 정리한 것입니다. 파일 버전·이름은 계속 갱신되므로 저장소 목록으로 확인하세요. lora_info.py는 이 편 작성 시 시험 파일로 실제 실행해 확인했습니다.</div>
+</footer>
+</main>
+
+<script>
+/* ---------- theme ---------- */
+(function(){
+  const root=document.documentElement, btn=document.getElementById('themeBtn');
+  let t='dark'; try{t=localStorage.getItem('pgx-theme')||'dark'}catch(e){}
+  apply(t);
+  btn.addEventListener('click',()=>{t=(t==='dark')?'light':'dark'; apply(t); try{localStorage.setItem('pgx-theme',t)}catch(e){}});
+  function apply(v){root.setAttribute('data-theme',v); btn.textContent=(v==='dark')?'☾ 다크':'☀ 라이트';}
+})();
+/* ---------- progress + nav ---------- */
+(function(){
+  const bar=document.getElementById('progress'), links=[...document.querySelectorAll('#topnav a')];
+  const secs=links.map(a=>document.querySelector(a.getAttribute('href')));
+  function upd(){const h=document.documentElement; bar.style.width=(h.scrollTop/(h.scrollHeight-h.clientHeight)*100)+'%';
+    let cur=0; secs.forEach((s,i)=>{if(s&&s.getBoundingClientRect().top<140)cur=i}); links.forEach((a,i)=>a.classList.toggle('on',i===cur));}
+  addEventListener('scroll',upd,{passive:true}); upd();
+})();
+/* ---------- recipe calculator ---------- */
+(function(){
+  const el=id=>document.getElementById(id);
+  const fmt=s=>s<60?s.toFixed(0)+' 초':s<3600?(s/60).toFixed(1)+' 분':(s/3600).toFixed(2)+' 시간';
+  const R={base:{p:40,d:'20스텝 × CFG 2회 = 40',risk:'없음 (기준)'},
+           l4:{p:4,d:'4스텝 × 1회 = 4',risk:'움직임·다양성 감소 (6장)'},
+           l8:{p:8,d:'8스텝 × 1회 = 8',risk:'움직임 감소 (조금 덜함)'},
+           hyb:{p:8,d:'2×2 + 2×1 + 2×1 = 8',risk:'낮음~중간 — 움직임 회복'},
+           ec:{p:24,d:'40 × 약 0.6 (캐싱 가정)',risk:'녹아내림(⑥) 위험 — A/B 필수'}};
+  function upd(){
+    const [P,W,H,F]=el('r_job').value.split(',').map(Number); const s=P===5?32:16, K=P===5?23500:29200;
+    const N=(Math.floor((F-1)/4)+1)*Math.floor(W/s)*Math.floor(H/s);
+    const lin=2*P*1e9*N, att=lin*N/K, tf=(+el('r_tf').value||80)*1e12, sg=+el('r_sg').value||1;
+    const per=(lin+att/sg)/tf; const r=R[el('r_rec').value];
+    el('r_pass').textContent=r.p+'회'; el('r_pd').textContent=r.d;
+    el('r_t').textContent=fmt(per*r.p); el('r_base').textContent='기준(40회) '+fmt(per*40)+' · 토큰 '+N.toLocaleString();
+    el('r_x').textContent=(40/r.p).toFixed(1)+'×'; el('r_risk').textContent=r.risk;
+  }
+  ['r_job','r_rec','r_tf','r_sg'].forEach(id=>{el(id).addEventListener('input',upd); el(id).addEventListener('change',upd);}); upd();
+})();
+/* ---------- LoRA stack checker ---------- */
+(function(){
+  const el=id=>document.getElementById(id);
+  const TYPES=[['none','(없음)'],['distill','증류 (속도)'],['style','스타일'],['char','캐릭터·주체'],['motion','동작·카메라'],['qual','품질 보정']];
+  const BASES=[['w22t2v','Wan 2.2 14B T2V'],['w22i2v','Wan 2.2 14B I2V'],['w21','Wan 2.1 14B'],['w5','Wan 2.2 5B'],['ltx','LTX-2.3'],['hy','Hunyuan 1.5']];
+  const init=[['distill','w22t2v',1,1],['style','w21',0.3,0.9],['none','w22t2v',0,0],['none','w22t2v',0,0]];
+  const opt=(arr,v)=>arr.map(([k,n])=>'<option value="'+k+'"'+(k===v?' selected':'')+'>'+n+'</option>').join('');
+  el('sRows').innerHTML='<div class="lrow"><span style="font-size:.86rem;color:var(--muted)">대상 모델</span><select id="s_tgt">'+opt([['w22t2v','Wan 2.2 14B T2V (VACE·Fun 포함)'],['w22i2v','Wan 2.2 14B I2V'],['w5','Wan 2.2 5B']],'w22t2v')+'</select><span></span><span></span></div>'+
+    init.map((r,i)=>'<div class="lrow" data-i="'+i+'"><select class="t">'+opt(TYPES,r[0])+'</select><select class="b">'+opt(BASES,r[1])+'</select><input class="h" type="number" step="0.1" value="'+r[2]+'"><input class="l" type="number" step="0.1" value="'+r[3]+'"></div>').join('');
+  function upd(){
+    const tgt=el('s_tgt').value, rows=[...el('sRows').querySelectorAll('.lrow[data-i]')].map(d=>({t:d.querySelector('.t').value,b:d.querySelector('.b').value,h:+d.querySelector('.h').value||0,l:+d.querySelector('.l').value||0})).filter(r=>r.t!=='none');
+    const E=[],W=[],I=[]; let sumH=0,sumL=0; const dist=rows.filter(r=>r.t==='distill');
+    rows.forEach(r=>{
+      const tn=TYPES.find(x=>x[0]===r.t)[1];
+      if(['ltx','hy'].includes(r.b)) E.push(tn+': '+BASES.find(x=>x[0]===r.b)[1]+'용은 Wan에 쓸 수 없습니다');
+      else if((r.b==='w5')!==(tgt==='w5')) E.push(tn+': 5B와 14B는 층 크기가 달라 호환되지 않습니다');
+      else if(r.b==='w21') I.push(tn+': Wan 2.1용 — 로드는 대체로 되지만 high 쪽 효과는 실험으로 확인(3장)');
+      if(r.t==='distill'){ if((r.b==='w22i2v')!==(tgt==='w22i2v') && r.b!=='w21') W.push('증류 LoRA의 T2V/I2V 짝이 대상 모델과 다릅니다'); if(tgt!=='w5' && (r.h===0||r.l===0)) W.push('증류 LoRA는 high·low 양쪽에 각각의 파일로 겁니다'); if(r.h<0.6&&r.h>0) W.push('증류 high 강도가 0.6 미만이면 4스텝에서 결과가 덜 정리될 수 있습니다'); }
+      else { sumH+=r.h; sumL+=r.l;
+        if((r.t==='style'||r.t==='char') && r.h>0.5) W.push(tn+': high 강도 '+r.h+' — 구도·움직임이 굳을 수 있습니다(0.2~0.5 권장)');
+        if(r.t==='motion' && r.h<r.l) W.push('동작 LoRA는 high를 더 강하게 — 움직임은 high-noise 구간에서 정해집니다');
+        if(r.h>1.2||r.l>1.2) W.push(tn+': 강도 1.2 초과 — 과장·깨짐 위험'); }
+    });
+    if(dist.length>1) E.push('증류 LoRA를 둘 이상 겹치지 않습니다');
+    if(sumH>1.5||sumL>1.5) W.push('증류 외 LoRA 강도 합 high '+sumH.toFixed(1)+' · low '+sumL.toFixed(1)+' — 1.5를 넘으면 간섭·과장 위험(4장)');
+    if(dist.length) I.push('증류 LoRA 사용 중: CFG 1 · 4스텝(2+2) · euler · shift 5에서 시작, 네거티브는 무시됨');
+    const L=(a,c,p)=>a.map(x=>'<div style="color:'+c+';font-size:.88rem">'+p+' '+x+'</div>').join('');
+    el('sOut').innerHTML=(E.length||W.length?'':'<div style="color:var(--mint);font-weight:700">구성 문제 없음</div>')+L(E,'var(--rose)','✖')+L(W,'var(--amber)','⚠')+L(I,'var(--muted)','ℹ');
+  }
+  el('sRows').addEventListener('input',upd); el('sRows').addEventListener('change',upd); upd();
+})();
+/* ---------- journal ---------- */
+(function(){
+  const rows=['A 기준 20스텝 · CFG 3.5','B 4스텝 · CFG 1 · shift 5','C 8스텝 (4+4)','D 4스텝 · high 0.7','E 혼합 3샘플러','VACE + 4스텝 (윤곽 일치)','기준 + EasyCache'];
+  document.getElementById('jBody').innerHTML=rows.map((r,i)=>'<tr><td>'+r+'</td>'+['t','m','f','s','n'].map(c=>'<td><input data-k="j'+i+c+'"'+(c==='m'&&i===0?' placeholder="1.00"':'')+'></td>').join('')+'</tr>').join('');
+  document.querySelectorAll('#journal input').forEach(c=>{const k='pgx16-'+c.dataset.k; try{c.value=localStorage.getItem(k)||''}catch(e){} c.addEventListener('input',()=>{try{localStorage.setItem(k,c.value)}catch(e){}});});
+})();
+/* ---------- glossary ---------- */
+const GLOSS=[
+['LoRA (Low-Rank Adaptation)','큰 가중치 행렬의 변경분을 두 개의 가는 행렬 곱으로 학습해 작은 파일로 붙이는 방법.','1장'],
+['랭크 (rank, r)','LoRA 변경분 행렬의 폭. 클수록 표현력과 파일 크기가 커진다. 보통 16~128.','1장'],
+['alpha','LoRA 변경분의 배율 계수. 실제 배율은 alpha ÷ 랭크. 없으면 alpha = 랭크로 본다.','1장'],
+['강도 (strength_model)','LoRA 변경분을 얼마나 더할지의 배수. 0이면 없음, 1이면 학습한 대로.','1·4장'],
+['패치 (patching)','모델을 올릴 때 LoRA 변경분을 가중치에 더해 넣는 것. 샘플링 중 추가 비용이 없다.','1장'],
+['LoraLoaderModelOnly','DiT에만 LoRA를 거는 ComfyUI 노드. 텍스트 인코더를 학습하지 않은 비디오 LoRA에 쓴다.','3장'],
+['트리거 단어','LoRA가 학습한 대상을 불러내는 프롬프트 단어. 캡션에 넣어 학습한 고유 단어.','2·4장'],
+['스타일 · 캐릭터 · 동작 LoRA','화풍 / 특정 인물·주체 / 특정 움직임을 바꾸는 LoRA. 각각 low·low·high 중심으로 건다.','2·3장'],
+['증류 (distillation)','많은 스텝·CFG로 얻던 결과를 적은 스텝·CFG 1로 내도록 학습하는 것.','6장'],
+['Lightning · LightX2V','Wan 2.1·2.2용 스텝·CFG 증류 LoRA 계열. high·low 한 쌍, T2V·I2V 별도.','6장'],
+['혼합 3샘플러','high(LoRA 없음·CFG>1)로 움직임을 정한 뒤 high·low에 증류 LoRA를 거는 3단 KSamplerAdvanced 구성.','6장'],
+['움직임 강화 판 (dyno)','증류 LoRA 제작진이 역동적인 장면용으로 낸 high 전문가 판.','6장'],
+['스텝 캐싱','인접 스텝 출력이 비슷하면 계산을 건너뛰고 재사용하는 가속(EasyCache·TeaCache·MagCache).','7장'],
+['움직임 비율','같은 프롬프트·시드의 기준 결과 대비 움직임 양. 증류의 "슬로모션화"를 숫자로 본다.','8장'],
+['lora key not loaded','LoRA의 일부 키가 모델에 없어 적용되지 않았다는 경고. 소수면 흔하고, 다수면 기반 모델 불일치.','3·10장'],
+['kohya 형식 · Diffusers 형식','LoRA 저장 방식 두 갈래. lora_down/lora_up + alpha + ss_ 메타데이터 / lora_A·lora_B.','1장']
+];
+(function(){
+  const box=document.getElementById('gloss'), inp=document.getElementById('glossSearch');
+  function render(q){q=(q||'').trim().toLowerCase(); box.innerHTML=GLOSS.filter(g=>!q||(g[0]+g[1]).toLowerCase().includes(q)).map(g=>'<div class="gl"><b>'+g[0]+'</b><span>'+g[1]+'</span><i>→ '+g[2]+'</i></div>').join('')||'<div class="gl"><span>일치하는 용어가 없습니다.</span></div>';}
+  inp.addEventListener('input',()=>render(inp.value)); render('');
+})();
+/* ---------- quiz ---------- */
+const QUIZ=[
+['LoRA가 작은 이유는?',['양자화해서','변경분을 두 개의 가는 행렬(랭크 r) 곱으로 표현해서','일부 층만 저장해서','압축해서'],1,'5120×5120 층의 변경분을 랭크 32로 표현하면 약 1/80 크기입니다.'],
+['LoRA를 걸면 스텝당 생성 시간은?',['2배','거의 그대로 — 로드 때 가중치에 더해 넣는다','절반','LoRA 수에 비례해 증가'],1,'패치 방식이라 샘플링 중 추가 연산이 없습니다. 강도 변경 시 재패치·재컴파일만.'],
+['스타일 LoRA를 Wan 2.2 14B에 걸 때 권장 배치는?',['high만 강하게','low 중심(0.8~1.0), high는 약하게(0.2~0.5)','둘 다 1.5','어디든 같다'],1,'high에 강하게 걸면 구도·움직임이 굳습니다.'],
+['동작 LoRA는 어디를 강하게?',['low','high — 움직임은 high-noise 구간에서 정해진다','VAE','텍스트 인코더'],1,'7편 2장의 전문가 역할과 같은 논리입니다.'],
+['Wan 2.2 5B에 14B용 LoRA를 걸면?',['약하게 적용','층 크기가 달라 호환되지 않는다','더 강하게 적용','자동 변환'],1,'lora_info.py로 기반 모델을 먼저 확인합니다.'],
+['LightX2V 4스텝 공식 권장 설정은?',['20스텝 · CFG 3.5','4스텝(2+2) · CFG 1 · euler · shift 5','8스텝 · CFG 6','50스텝 · CFG 1'],1,'lightx2v 저장소 안내 기준입니다.'],
+['기준(20스텝·CFG) 대비 4스텝·CFG 1의 모델 추론 횟수 비율은?',['1/2','1/5','1/10','같다'],2,'40회 → 4회. 비디오는 연산 바운드라 시간도 그에 가깝게 줄어듭니다(오버헤드 제외).'],
+['증류 LoRA의 알려진 대가는?',['색이 바뀐다','움직임이 작아지고 느려진다·다양성 감소','해상도가 낮아진다','소리가 사라진다'],1,'high 강도 낮추기·혼합 3샘플러·움직임 강화 판으로 대처합니다.'],
+['혼합 3샘플러의 첫 샘플러는?',['low + LoRA','high · LoRA 없음 · CFG > 1로 처음 1~2스텝 — 움직임 결정','high + LoRA · CFG 1','VAE'],1,'움직임을 정하는 구간만 정규 방식으로 둡니다.'],
+['4스텝 증류에 스텝 캐싱을 겹치면?',['더 빨라진다 크게','건너뛸 스텝이 거의 없어 의미가 작다','품질이 오른다','에러'],1,'캐싱은 20스텝 이상의 정규 샘플링에서 효과가 있습니다.'],
+['고객 납품물에 쓰면 안 되는 LoRA는?',['직접 학습한 LoRA','비상업 라이선스·동의 없는 실존 인물·권리 불명 화풍 LoRA','Apache 2.0 LoRA','증류 LoRA'],1,'기반 모델 라이선스 위에 LoRA 라이선스가 얹힙니다.'],
+['LoRA 효과를 판단할 때 fp8 기반 모델을 피하는 이유는?',['느려서','합친 값이 fp8로 표현되며 작은 변경분이 묻힐 수 있어서','호환이 안 돼서','메모리 때문'],1,'판단·최종본은 bf16 기반으로.']
+];
+(function(){
+  const box=document.getElementById('quiz'), sc=document.getElementById('score'); let answered=0, correct=0;
+  box.innerHTML=QUIZ.map((q,i)=>'<div class="qz" data-i="'+i+'"><div class="qq">Q'+(i+1)+'. '+q[0]+'</div><div class="op">'+q[1].map((o,j)=>'<button data-j="'+j+'">'+o+'</button>').join('')+'</div><div class="ex">'+q[3]+'</div></div>').join('');
+  box.querySelectorAll('.qz').forEach(z=>{const i=+z.dataset.i; z.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{if(z.classList.contains('done'))return; z.classList.add('done'); const j=+b.dataset.j; const ok=j===QUIZ[i][2]; b.classList.add(ok?'right':'wrong'); if(!ok)z.querySelector('button[data-j="'+QUIZ[i][2]+'"]').classList.add('right'); answered++; if(ok)correct++; sc.textContent=answered<QUIZ.length?correct+' / '+answered+' 정답':'최종 '+correct+' / '+QUIZ.length+(correct>=10?' — 17편으로 갈 준비가 됐습니다.':' — 3장·4장·6장을 한 번 더 읽고 가세요.');}));});
+})();
+</script>
+</body>
+</html>
