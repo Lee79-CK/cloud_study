@@ -1,0 +1,1998 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>7편 메모리와 GC 첫걸음 | 백엔드 퍼포먼스 튜닝 (Java·Node.js·Python)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --font: "IBM Plex Sans KR","Pretendard","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  --mono: "IBM Plex Mono","D2Coding","Consolas","Menlo",monospace;
+  --radius-lg: 14px; --radius: 10px; --radius-sm: 6px;
+}
+html[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#0f1626; --bg2:#131c31; --panel:#17213a; --panel2:#1d2945; --line:#2a3858; --line2:#36466b;
+  --text:#e7ecf7; --muted:#9fabc8; --dim:#6f7c9c;
+  --java:#f0a03c; --node:#86c96f; --py:#6aa5e6; --pyy:#f2cf55;
+  --compat:#3cc9b8; --new:#b48cf2; --warn:#f2b84b; --bad:#f27373; --good:#4fd18b; --accent:#7fa6ff;
+  --code:#0b1120; --shadow: 0 1px 0 rgba(255,255,255,.03) inset;
+}
+html[data-theme="light"]{
+  color-scheme: light;
+  --bg:#f4f6fa; --bg2:#eaeef6; --panel:#ffffff; --panel2:#f2f5fb; --line:#d9e0ee; --line2:#c5cfe3;
+  --text:#18203a; --muted:#56617e; --dim:#8590ab;
+  --java:#b8660a; --node:#3e8a28; --py:#2c66a6; --pyy:#9a7a00;
+  --compat:#0b8f80; --new:#7c3fd6; --warn:#a96a00; --bad:#cf3434; --good:#13894f; --accent:#3557d6;
+  --code:#f3f5fa; --shadow: none;
+}
+*{box-sizing:border-box}
+:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-behavior:smooth;scroll-padding-top:calc(64px + env(safe-area-inset-top,0px))}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;background:var(--bg);color:var(--text);font-family:var(--font);font-size:16.5px;line-height:1.75;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word}
+a{color:var(--accent)}
+code,kbd{font-family:var(--mono);font-size:.88em}
+:not(pre)>code{background:var(--panel2);border:1px solid var(--line);padding:.08em .38em;border-radius:5px}
+strong{font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+
+/* top bar */
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:21;background:var(--bg)}
+.topbar-in{max-width:1240px;margin:0 auto;display:flex;align-items:center;gap:14px;padding:10px 20px}
+.topbar .series{font-size:.86rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+.topbar .series b{color:var(--text);font-weight:600}
+.progress{position:absolute;left:0;bottom:-1px;height:2px;width:0;background:linear-gradient(90deg,var(--java),var(--node),var(--py))}
+.btn{display:inline-flex;align-items:center;gap:6px;background:var(--panel2);border:1px solid var(--line2);border-radius:999px;padding:6px 14px;font-size:.88rem;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+html[data-theme="dark"] .btn.primary{color:#0f1626}
+.btn.sm{padding:4px 11px;font-size:.82rem}
+
+/* layout */
+.wrap{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:230px minmax(0,1fr);gap:40px;padding:0 20px}
+.toc{position:sticky;top:76px;align-self:start;max-height:calc(100vh - 96px);overflow:auto;padding:26px 0 30px;font-size:.88rem}
+.toc ol{list-style:none;margin:0;padding:0;counter-reset:t}
+.toc li{counter-increment:t}
+.toc a{display:block;padding:5px 10px;border-left:2px solid var(--line);color:var(--muted);text-decoration:none;line-height:1.45}
+.toc a::before{content:counter(t) ". ";color:var(--dim);font-family:var(--mono);font-size:.82em}
+.toc a.active{color:var(--text);border-left-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.toc .toc-title{font-weight:600;margin:0 0 10px 12px;color:var(--text)}
+main{min-width:0;padding-bottom:80px}
+@media (max-width: 980px){.wrap{grid-template-columns:1fr}.toc{display:none}}
+
+/* hero */
+.hero{padding:44px 0 26px;border-bottom:1px solid var(--line)}
+.hero .ep{font-family:var(--mono);color:var(--muted);font-size:.9rem;margin:0 0 10px}
+.hero h1{font-size:clamp(2rem,4.6vw,3.1rem);line-height:1.18;margin:0 0 14px;letter-spacing:-.02em;font-weight:700}
+.hero .lede{font-size:1.1rem;color:var(--muted);max-width:68ch;margin:0 0 22px}
+.strip{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:14px 16px 10px;box-shadow:var(--shadow)}
+.strip-head{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.strip-head .cap{font-size:.9rem;color:var(--muted)}
+.readout{display:flex;gap:18px;flex-wrap:wrap;font-family:var(--mono);font-size:.9rem}
+.readout span b{font-weight:600}
+.r-avg b{color:var(--warn)} .r-p50 b{color:var(--compat)} .r-p99 b{color:var(--bad)}
+#heroCanvas{width:100%;height:170px;display:block}
+.strip-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:.84rem;color:var(--muted);margin-top:4px}
+.meta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:20px}
+.meta{background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;font-size:.92rem}
+.meta h3{margin:0 0 4px;font-size:.92rem;color:var(--muted);font-weight:500}
+.meta ul{margin:0;padding-left:18px}
+
+/* sections */
+section.lec{padding:46px 0 10px;border-bottom:1px solid var(--line)}
+section.lec:last-of-type{border-bottom:0}
+.sec-no{font-family:var(--mono);color:var(--dim);font-size:.9rem;margin:0 0 2px}
+h2{font-size:clamp(1.5rem,2.8vw,1.95rem);line-height:1.3;margin:0 0 14px;letter-spacing:-.015em}
+h3{font-size:1.18rem;margin:28px 0 8px;line-height:1.4}
+h4{font-size:1.02rem;margin:18px 0 6px}
+p{margin:0 0 14px;max-width:76ch}
+ul,ol{max-width:76ch}
+li{margin:3px 0}
+.muted{color:var(--muted)}
+.small{font-size:.88rem}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:18px 20px;margin:18px 0;box-shadow:var(--shadow)}
+.panel h4:first-child,.panel h3:first-child{margin-top:0}
+.note{border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--panel));padding:12px 16px;border-radius:0 var(--radius) var(--radius) 0;margin:16px 0}
+.note.warn{border-left-color:var(--warn);background:color-mix(in srgb,var(--warn) 8%,var(--panel))}
+.note.bad{border-left-color:var(--bad);background:color-mix(in srgb,var(--bad) 7%,var(--panel))}
+.note.good{border-left-color:var(--good);background:color-mix(in srgb,var(--good) 7%,var(--panel))}
+.note .nt{font-weight:600;display:block;margin-bottom:2px}
+.note p:last-child{margin-bottom:0}
+
+/* analogy table */
+.analogy{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:16px 0}
+.an{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px}
+.an .k{font-weight:600;font-size:1.02rem}
+.an .en{font-family:var(--mono);font-size:.8rem;color:var(--dim)}
+.an .r{color:var(--muted);font-size:.92rem;margin-top:6px}
+.an .s{font-size:.92rem;margin-top:6px;padding-top:6px;border-top:1px dashed var(--line2)}
+
+/* tables */
+.tbl-wrap{overflow-x:auto;margin:14px 0;border:1px solid var(--line);border-radius:var(--radius)}
+table{border-collapse:collapse;width:100%;font-size:.92rem;min-width:560px}
+th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--panel2);font-weight:600;font-size:.88rem}
+tr:last-child td{border-bottom:0}
+td.num{font-family:var(--mono);white-space:nowrap}
+
+/* tags */
+.tag{display:inline-block;font-size:.78rem;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid;white-space:nowrap;line-height:1.6;vertical-align:1px}
+.tag.compat{color:var(--compat);border-color:color-mix(in srgb,var(--compat) 55%,transparent);background:color-mix(in srgb,var(--compat) 10%,transparent)}
+.tag.new{color:var(--new);border-color:color-mix(in srgb,var(--new) 55%,transparent);background:color-mix(in srgb,var(--new) 10%,transparent)}
+.tag.exp{color:var(--warn);border-color:color-mix(in srgb,var(--warn) 55%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent)}
+.tag.gain{color:var(--muted);border-color:var(--line2);background:var(--panel2);font-weight:500}
+.lang{font-weight:600}
+.lang.java{color:var(--java)} .lang.node{color:var(--node)} .lang.py{color:var(--py)}
+
+/* controls */
+.ctrls{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px 22px;margin:8px 0 14px}
+.ctrl label{display:flex;justify-content:space-between;font-size:.9rem;color:var(--muted);margin-bottom:4px;gap:8px}
+.ctrl label output{font-family:var(--mono);color:var(--text);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,input[type=number],input[type=text],textarea{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--radius-sm);padding:6px 10px;width:100%}
+textarea{font-family:var(--mono);font-size:.88rem;min-height:110px;resize:vertical}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{background:var(--bg2);border:1px solid var(--line2);border-radius:999px;padding:5px 12px;font-size:.86rem;cursor:pointer}
+.seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 18%,var(--panel));border-color:var(--accent);color:var(--text);font-weight:600}
+
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:12px 0}
+.stat{background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius);padding:9px 12px}
+.stat .l{font-size:.8rem;color:var(--muted)}
+.stat .v{font-family:var(--mono);font-size:1.18rem;font-weight:600}
+.stat.avg .v{color:var(--warn)} .stat.p50 .v{color:var(--compat)} .stat.p99 .v{color:var(--bad)} .stat.p95 .v{color:var(--new)}
+canvas.chart{width:100%;display:block;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius)}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.82rem;color:var(--muted);margin:6px 2px 0}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:5px;vertical-align:3px}
+.verdict{font-size:.95rem;padding:10px 14px;border-radius:var(--radius);background:var(--bg2);border:1px solid var(--line);margin-top:10px}
+
+/* dots grid */
+.dots{display:grid;grid-template-columns:repeat(20,1fr);gap:4px;max-width:620px;margin:12px 0}
+.dot{aspect-ratio:1;border-radius:4px;position:relative}
+.dot.mark{outline:2px solid var(--text);outline-offset:1px}
+.dot.mark::after{content:attr(data-m);position:absolute;top:-19px;left:50%;transform:translateX(-50%);font-size:.66rem;font-family:var(--mono);color:var(--text);white-space:nowrap}
+@media (max-width:560px){.dots{grid-template-columns:repeat(10,1fr)}}
+
+/* ladder */
+.ladder{display:flex;flex-direction:column;gap:7px;margin:12px 0}
+.rung{display:grid;grid-template-columns:minmax(150px,230px) 1fr minmax(92px,auto);gap:10px;align-items:center;font-size:.9rem}
+.rung .bar{height:14px;border-radius:4px;background:linear-gradient(90deg,var(--compat),var(--accent),var(--new),var(--bad));min-width:3px}
+.rung .t{font-family:var(--mono);text-align:right;white-space:nowrap}
+@media (max-width:620px){.rung{grid-template-columns:1fr auto}.rung .bar{grid-column:1/-1;order:3}}
+
+/* stepper */
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 14px}
+.steps button{flex:1 1 110px;background:var(--bg2);border:1px solid var(--line2);border-radius:var(--radius);padding:8px 10px;cursor:pointer;text-align:left;font-size:.88rem;line-height:1.35}
+.steps button .n{font-family:var(--mono);color:var(--dim);display:block;font-size:.78rem}
+.steps button[aria-selected="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--panel))}
+.step-body{min-height:210px}
+.step-body .kv{display:grid;grid-template-columns:max-content 1fr;gap:4px 14px;font-size:.92rem;margin:8px 0}
+.step-body .kv dt{color:var(--muted)} .step-body .kv dd{margin:0;font-family:var(--mono)}
+
+/* code */
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-top:14px;flex-wrap:wrap}
+.tabs button{background:none;border:1px solid transparent;border-bottom:0;padding:7px 14px;border-radius:8px 8px 0 0;cursor:pointer;color:var(--muted);font-size:.9rem}
+.tabs button[aria-selected="true"]{background:var(--code);border-color:var(--line);color:var(--text);font-weight:600;margin-bottom:-1px}
+.codebox{position:relative;background:var(--code);border:1px solid var(--line);border-radius:0 var(--radius) var(--radius) var(--radius);margin:0 0 16px}
+.codebox.solo{border-radius:var(--radius);margin-top:10px}
+.codebox .fname{font-family:var(--mono);font-size:.78rem;color:var(--dim);padding:8px 14px 0}
+.codebox pre{margin:0;padding:10px 14px 14px;overflow-x:auto;font-family:var(--mono);font-size:.84rem;line-height:1.6;tab-size:4}
+.codebox .copy{position:absolute;top:6px;right:8px}
+.codebox .hl-c{color:var(--dim);font-style:italic}
+
+/* quiz */
+.q{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:16px 18px;margin:12px 0}
+.q .qt{font-weight:600;margin-bottom:10px}
+.q .opts{display:flex;flex-direction:column;gap:6px}
+.q .opts button{text-align:left;background:var(--bg2);border:1px solid var(--line2);border-radius:var(--radius);padding:8px 12px;cursor:pointer;line-height:1.5}
+.q .opts button:hover:not(:disabled){border-color:var(--accent)}
+.q .opts button.ok{border-color:var(--good);background:color-mix(in srgb,var(--good) 14%,var(--panel))}
+.q .opts button.no{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--panel))}
+.q .fb{margin-top:10px;font-size:.93rem;display:none}
+.q .fb.show{display:block}
+
+/* glossary */
+.gl{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:12px}
+.term{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:11px 14px;font-size:.92rem}
+.term b{display:block;font-size:.98rem}
+.term .en{font-family:var(--mono);font-size:.78rem;color:var(--dim)}
+.term p{margin:4px 0 0;color:var(--muted)}
+
+/* checklist */
+.check{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.check label{display:flex;gap:10px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:9px 12px;cursor:pointer}
+.check input{margin-top:6px;accent-color:var(--good)}
+.bar-outer{height:8px;background:var(--bg2);border-radius:99px;overflow:hidden;border:1px solid var(--line)}
+.bar-inner{height:100%;width:0;background:var(--good);transition:width .3s}
+
+/* series map */
+.lvl-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.lec-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.li{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:9px 12px;font-size:.9rem;line-height:1.45}
+.li .no{font-family:var(--mono);color:var(--dim);font-size:.8rem}
+.li.here{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+.li .tg{margin-top:5px}
+
+/* cases */
+.cases{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:12px;margin:14px 0}
+.case{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:14px 16px;font-size:.93rem}
+.case h4{margin:0 0 6px}
+.case .lesson{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line2);color:var(--muted)}
+
+/* sim view */
+#simView{width:100%;height:190px;display:block;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.gauge{flex:1;min-width:200px}
+.gauge .bar-outer{height:12px}
+.gauge .bar-inner{transition:width .25s,background .25s}
+
+.versions{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.vlist{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.vi{display:grid;grid-template-columns:30px 1fr;gap:8px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:9px 12px;font-size:.92rem}
+.vi .st{font-size:1.05rem;line-height:1.5;text-align:center}
+.vi.off{opacity:.62}
+.vi .why{color:var(--muted);font-size:.86rem}
+
+.footer{color:var(--muted);font-size:.86rem;padding:30px 0 10px}
+.next{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:16px 18px;margin-top:20px}
+
+/* ===== 2편 추가 ===== */
+.cause-c{color:var(--java)} .cause-m{color:var(--new)} .cause-i{color:var(--py)} .cause-q{color:var(--node)}
+.four{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:16px 0}
+.four .an{border-top:3px solid var(--line2)}
+.four .an.c{border-top-color:var(--java)} .four .an.m{border-top-color:var(--new)} .four .an.i{border-top-color:var(--py)} .four .an.q{border-top-color:var(--node)}
+.mystery{background:var(--code);border:1px solid var(--line);border-radius:var(--radius-lg);overflow:hidden}
+.mystery .mhead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.mystery .mhead b{font-size:.95rem}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line)}
+.mcell{background:var(--code);padding:12px 14px}
+.mcell .l{font-size:.8rem;color:var(--muted)}
+.mcell .v{font-family:var(--mono);font-size:1.35rem;font-weight:600;line-height:1.3}
+.mcell .s{font-size:.78rem;color:var(--dim)}
+.mcell .v.hot{color:var(--bad)} .mcell .v.ok{color:var(--good)} .mcell .v.mid{color:var(--warn)}
+.mclue{padding:10px 14px;font-family:var(--mono);font-size:.84rem;color:var(--muted);border-top:1px solid var(--line);white-space:pre-wrap}
+.mchoices{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;border-top:1px solid var(--line);background:var(--panel)}
+.mchoices button{flex:1 1 140px;background:var(--bg2);border:1px solid var(--line2);border-radius:var(--radius);padding:8px 10px;cursor:pointer;font-weight:600}
+.mchoices button:hover:not(:disabled){border-color:var(--accent)}
+.mchoices button.ok{border-color:var(--good);background:color-mix(in srgb,var(--good) 15%,var(--panel))}
+.mchoices button.no{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 12%,var(--panel))}
+.mresult{padding:12px 14px;border-top:1px solid var(--line);font-size:.94rem;display:none;background:var(--panel)}
+.mresult.show{display:block}
+.term{background:var(--code);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px;font-family:var(--mono);font-size:.8rem;line-height:1.55;overflow-x:auto;white-space:pre;margin:12px 0 0}
+.ak{border-bottom:1px dashed var(--accent);cursor:pointer;border-radius:2px;padding:0 1px}
+.ak:hover,.ak.on{background:color-mix(in srgb,var(--accent) 22%,transparent);border-bottom-style:solid}
+.explain{min-height:64px;background:var(--bg2);border:1px solid var(--line);border-top:0;border-radius:0 0 var(--radius) var(--radius);padding:10px 14px;font-size:.92rem}
+.explain b{color:var(--accent)}
+.cores{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:8px;margin:12px 0}
+.core{background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius-sm);height:120px;position:relative;overflow:hidden}
+.core .fill{position:absolute;left:0;right:0;bottom:0;transition:height .35s}
+.core .cl{position:absolute;top:4px;left:0;right:0;text-align:center;font-family:var(--mono);font-size:.76rem;z-index:1}
+.wf{display:flex;flex-direction:column;gap:5px;margin:12px 0}
+.wf .r{display:grid;grid-template-columns:minmax(140px,210px) 1fr 64px;gap:10px;align-items:center;font-size:.86rem}
+.wf .track{position:relative;height:16px;background:var(--bg2);border-radius:4px}
+.wf .seg{position:absolute;top:0;bottom:0;border-radius:4px;min-width:2px}
+.wf .seg.cpu{background:var(--java)} .wf .seg.wait{background:var(--py)}
+.wf .t{font-family:var(--mono);text-align:right;font-size:.82rem}
+@media (max-width:620px){.wf .r{grid-template-columns:1fr 56px}.wf .track{grid-column:1/-1;order:3}}
+.flow{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:18px 20px;margin:16px 0}
+.flow .crumbs{font-size:.82rem;color:var(--muted);margin-bottom:10px;min-height:1.2em}
+.flow .fq{font-size:1.08rem;font-weight:600;margin-bottom:6px}
+.flow .fh{color:var(--muted);font-size:.9rem;margin-bottom:12px}
+.flow .fa{display:flex;gap:8px;flex-wrap:wrap}
+.flow .fa button{background:var(--bg2);border:1px solid var(--line2);border-radius:var(--radius);padding:8px 14px;cursor:pointer;flex:1 1 180px;text-align:left}
+.flow .fa button:hover{border-color:var(--accent)}
+.flow .end{border-left:4px solid var(--accent);padding:6px 14px;background:var(--bg2);border-radius:0 var(--radius) var(--radius) 0}
+.queue-map{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;margin:14px 0}
+.queue-map .qb{flex:1 1 140px;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;font-size:.86rem;position:relative}
+.queue-map .qb b{display:block;font-size:.92rem}
+.queue-map .arrow{align-self:center;color:var(--dim);font-family:var(--mono)}
+@media (max-width:700px){.queue-map .arrow{display:none}}
+
+/* ===== 3편 추가 ===== */
+#ganttCanvas{width:100%;display:block;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius)}
+.gantt-wrap{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:14px 16px}
+.el{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px;margin-top:12px}
+@media (max-width:760px){.el{grid-template-columns:1fr}}
+.el pre{margin:0;background:var(--code);border:1px solid var(--line);border-radius:var(--radius);padding:10px 0;font-family:var(--mono);font-size:.84rem;line-height:1.7;overflow-x:auto}
+.el pre span{display:block;padding:0 14px;border-left:3px solid transparent}
+.el pre span.cur{background:color-mix(in srgb,var(--accent) 16%,transparent);border-left-color:var(--accent)}
+.elboxes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.elbox{background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius);padding:8px 10px;min-height:74px}
+.elbox .t{font-size:.78rem;color:var(--muted);margin-bottom:4px}
+.elbox .chip{display:inline-block;font-family:var(--mono);font-size:.8rem;padding:2px 8px;border-radius:6px;margin:2px;background:var(--panel2);border:1px solid var(--line2)}
+.elbox.out .chip{background:color-mix(in srgb,var(--good) 15%,var(--panel));border-color:var(--good)}
+.elbox.mic .chip{border-color:var(--new)} .elbox.mac .chip{border-color:var(--warn)} .elbox.stk .chip{border-color:var(--accent)}
+#gcSvg{width:100%;height:auto;display:block;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius)}
+#gcSvg .edge{stroke:var(--line2);stroke-width:2}
+#gcSvg .edge.cut{stroke-dasharray:5 5;opacity:.35}
+#gcSvg .hit{stroke:transparent;stroke-width:16;cursor:pointer}
+#gcSvg .hit:hover + .edge, #gcSvg .hit:focus + .edge{stroke:var(--accent)}
+#gcSvg .node rect{fill:var(--panel);stroke:var(--line2);stroke-width:1.5}
+#gcSvg .node.root rect{fill:color-mix(in srgb,var(--accent) 18%,var(--panel));stroke:var(--accent)}
+#gcSvg .node.live rect{stroke:var(--good);stroke-width:2.5;fill:color-mix(in srgb,var(--good) 14%,var(--panel))}
+#gcSvg .node.dead rect{stroke:var(--bad);stroke-dasharray:4 3}
+#gcSvg .node.gone{opacity:.12}
+#gcSvg text{fill:var(--text);font-family:var(--font);font-size:13px}
+#gcSvg text.rc{fill:var(--new);font-family:var(--mono);font-size:12px;font-weight:600}
+.bars{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.bars .b{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;font-size:.9rem}
+.bars .fillbar{height:16px;border-radius:4px;background:var(--node)}
+.bars .t{font-family:var(--mono);text-align:right}
+
+/* ===== 4편 추가 ===== */
+.bigcmp{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 14px}
+@media (max-width:640px){.bigcmp{grid-template-columns:1fr}}
+.bigcmp .bc{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg);padding:14px 16px}
+.bigcmp .bc .l{font-size:.86rem;color:var(--muted)}
+.bigcmp .bc .v{font-family:var(--mono);font-size:2.3rem;font-weight:600;line-height:1.15;letter-spacing:-.02em}
+.bigcmp .bc .s{font-size:.84rem;color:var(--dim)}
+#coCanvas,#profCanvas,#rampCanvas{width:100%;display:block;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius)}
+.tree{font-family:var(--mono);font-size:.86rem;line-height:1.7;background:var(--code);border:1px solid var(--line);border-radius:var(--radius);padding:12px 16px;white-space:pre;overflow-x:auto}
+.tree .c{color:var(--dim)}
+.dl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:color-mix(in srgb,var(--good) 8%,var(--panel));border:1px solid color-mix(in srgb,var(--good) 40%,var(--line));border-radius:var(--radius-lg);padding:14px 16px;margin:14px 0}
+.dl b{display:block}
+.check span,.verdict,.term-break{overflow-wrap:anywhere}
+
+/* ===== 5편 추가 ===== */
+.rx{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:6px 0 12px}
+.rx .ctrl{background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
+.presets{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.nest{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.nest .lv{display:grid;grid-template-columns:150px 1fr 90px;gap:10px;align-items:center;font-size:.88rem}
+.nest .tr{height:18px;background:var(--bg2);border-radius:4px;position:relative;overflow:hidden}
+.nest .fl{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.nest .t{font-family:var(--mono);text-align:right}
+@media (max-width:620px){.nest .lv{grid-template-columns:1fr 70px}.nest .tr{grid-column:1/-1;order:3}}
+.hs{display:flex;flex-direction:column;gap:6px;margin:12px 0}
+.hs .r{display:grid;grid-template-columns:110px 1fr 80px;gap:10px;align-items:center;font-size:.88rem}
+.hs .bar{height:18px;border-radius:4px;display:flex;overflow:hidden;background:var(--bg2)}
+.hs .bar span{height:100%}
+.hs .t{font-family:var(--mono);text-align:right}
+
+/* ===== 6편 추가 ===== */
+.journey{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 12px}
+.journey button{flex:1 1 118px;background:var(--bg2);border:1px solid var(--line2);border-radius:var(--radius);padding:8px 10px;cursor:pointer;text-align:left;font-size:.86rem;line-height:1.35;position:relative}
+.journey button .n{display:block;font-family:var(--mono);font-size:.74rem;color:var(--dim)}
+.journey button[aria-selected="true"]{border-color:var(--java);background:color-mix(in srgb,var(--java) 16%,var(--panel))}
+.el > *{min-width:0}
+.evidence{font-family:var(--mono);font-size:.8rem;background:var(--code);border:1px solid var(--line);border-radius:var(--radius-sm);padding:8px 10px;white-space:pre-wrap;margin-top:8px;color:var(--muted);overflow-x:auto}
+.jvm-map{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}
+.jvm-map button{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--line2);border-radius:var(--radius);padding:10px 12px;text-align:left;cursor:pointer;font-size:.88rem;line-height:1.4}
+.jvm-map button b{display:block;font-size:.95rem}
+.jvm-map button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+.jvm-map .g-exec{border-left-color:var(--java)} .jvm-map .g-heap{border-left-color:var(--new)} .jvm-map .g-off{border-left-color:var(--py)} .jvm-map .g-load{border-left-color:var(--node)}
+
+/* ===== 7편 추가 ===== */
+#gcTimeline,#afterChart{width:100%;display:block;background:var(--bg2);border:1px solid var(--line);border-radius:var(--radius)}
+.regions{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;max-width:560px;margin:10px 0}
+.rg{aspect-ratio:1;border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:.68rem;font-weight:600;color:#0f1626;transition:background .25s}
+.rg.f{background:var(--panel2);color:var(--dim)}
+.rg.E{background:var(--node)} .rg.S{background:var(--compat)} .rg.O{background:var(--new)} .rg.H{background:var(--warn)} .rg.G{background:color-mix(in srgb,var(--new) 45%,var(--panel2))}
+.rleg{display:flex;flex-wrap:wrap;gap:12px;font-size:.82rem;color:var(--muted)}
+.rleg i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="series">백엔드 퍼포먼스 튜닝 강의 <b>7편 / 30편</b> &nbsp;메모리와 GC 첫걸음</div>
+    <button class="btn sm" id="themeBtn" type="button" aria-label="테마 전환">☀️ 라이트</button>
+  </div>
+  <div class="progress" id="progress"></div>
+</header>
+
+<div class="wrap">
+<nav class="toc" aria-label="목차">
+  <p class="toc-title">이번 편 목차</p>
+  <ol id="tocList">
+    <li><a href="#s1">메모리 문제의 세 얼굴</a></li>
+    <li><a href="#s2">힙의 구조와 G1 영역</a></li>
+    <li><a href="#s3">힙 크기 정하기</a></li>
+    <li><a href="#s4">GC 고르기</a></li>
+    <li><a href="#s5">GC 로그 읽기</a></li>
+    <li><a href="#s6">실측 결과 정리</a></li>
+    <li><a href="#s7">OutOfMemoryError 대응</a></li>
+    <li><a href="#s8">누수인가, 그냥 큰가</a></li>
+    <li><a href="#s9">클래스 히스토그램과 힙 덤프</a></li>
+    <li><a href="#s10">실습: 멈춤 재현과 해결</a></li>
+    <li><a href="#s11">현장 사례</a></li>
+    <li><a href="#s12">확인 퀴즈</a></li>
+    <li><a href="#s13">용어 사전</a></li>
+    <li><a href="#s14">체크리스트와 다음 편</a></li>
+  </ol>
+</nav>
+
+<main id="main">
+<section class="hero">
+  <p class="ep">Level 1 Java / 7편 <span class="tag compat">호환 17+</span></p>
+  <h1>힙을 100MB로 줄였더니<br>시간의 31%가 멈춤</h1>
+  <p class="lede">perf-lab Java 서버에 늘 살아 있는 캐시 데이터 약 60MB를 들려 놓고, 초당 200건을 40초 동안 보내며 GC 멈춤을 모두 기록했습니다. 막대 하나가 멈춤 한 번입니다. 힙이 넉넉할 때는 드문드문 짧던 멈춤이, 힙을 살아 있는 데이터의 1.7배로 줄이자 빈틈없이 이어집니다. 아래에서 설정을 바꿔 보세요. 모두 이 강의를 만들며 실제로 측정한 GC 로그입니다.</p>
+  <div class="panel" style="margin-top:0">
+    <div class="seg" id="tlSel">
+      <button type="button" data-v="A" aria-pressed="false">힙 256MB · Serial</button>
+      <button type="button" data-v="B" aria-pressed="true">힙 100MB · Serial</button>
+      <button type="button" data-v="C" aria-pressed="false">힙 100MB · G1</button>
+      <button type="button" data-v="D" aria-pressed="false">힙 256MB · G1</button>
+      <button type="button" data-v="E" aria-pressed="false">힙 100MB · 데이터 20MB</button>
+    </div>
+    <canvas id="gcTimeline" style="margin-top:12px" aria-label="GC 멈춤 시간표"></canvas>
+    <div class="legend"><span><i style="background:var(--accent)"></i>Young GC 멈춤</span><span><i style="background:var(--bad)"></i>Full GC 멈춤</span><span>세로: 멈춘 시간(ms) · 가로: JVM 시작 후 시간</span></div>
+    <div class="stats">
+      <div class="stat"><div class="l">멈춤 횟수 (Young / Full)</div><div class="v" id="tlN" style="font-size:1rem">-</div></div>
+      <div class="stat"><div class="l">멈춤 합계</div><div class="v" id="tlSum">-</div></div>
+      <div class="stat p99"><div class="l">시간 중 멈춘 비율</div><div class="v" id="tlPct">-</div></div>
+      <div class="stat"><div class="l">가장 긴 멈춤</div><div class="v" id="tlMax">-</div></div>
+      <div class="stat p95"><div class="l">응답 p95 / p99</div><div class="v" id="tlP" style="font-size:1rem">-</div></div>
+    </div>
+    <div class="verdict" id="tlTxt"></div>
+  </div>
+  <div class="meta-grid">
+    <div class="meta"><h3>이번 편이 끝나면</h3><ul><li>살아 있는 데이터를 재서 힙 크기를 정한다</li><li>GC 로그를 읽고 요약한다</li><li>OOM과 누수를 구분하고 대응한다</li></ul></div>
+    <div class="meta"><h3>필요한 사전 지식</h3><ul><li>3편 GC 원리 (세대, 멈춤)</li><li>6편 JVM 메모리 지도와 jcmd</li></ul></div>
+    <div class="meta"><h3>실습 준비물</h3><ul><li>6편까지의 perf-lab (이번 편에서 Java 서버 확장)</li><li>Docker Compose v2</li></ul></div>
+    <div class="meta"><h3>예상 소요 시간</h3><ul><li>읽기와 인터랙티브 실험 50분</li><li>실습 60분</li></ul></div>
+  </div>
+</section>
+
+<!-- S1 -->
+<section class="lec" id="s1">
+  <p class="sec-no">1</p>
+  <h2>메모리 문제의 세 얼굴</h2>
+  <p>2편 4장에서 메모리 부족이 "느려진다"와 "죽는다" 두 얼굴을 가진다고 했습니다. Java에서는 세 가지 모습으로 나타납니다.</p>
+  <div class="analogy">
+    <div class="an"><div class="k">1. GC 압박</div><div class="en">GC pressure</div><div class="r">살아 있는 데이터에 비해 힙이 좁음</div><div class="s">GC가 쉬지 않고 돌며 멈춤이 잦아지고 CPU를 먹음. 응답 꼬리(p99)가 길어지고 CPU 부족처럼 보임. 위 그래프의 "힙 100MB · Serial".</div></div>
+    <div class="an"><div class="k">2. OutOfMemoryError</div><div class="en">java.lang.OutOfMemoryError</div><div class="r">힙(또는 다른 영역)이 정말로 꽉 참</div><div class="s">JVM이 에러를 던짐. 처리 중이던 요청이 실패하고, 이후 상태가 불안정해짐. 7장.</div></div>
+    <div class="an"><div class="k">3. OOM Kill</div><div class="en">exit code 137</div><div class="r">힙 + 힙 밖이 컨테이너 한계를 넘음</div><div class="s">커널이 프로세스를 강제 종료. JVM 로그에는 아무 흔적이 없음. 힙을 컨테이너 한계에 너무 가깝게 잡았을 때 (5·6편).</div></div>
+  </div>
+  <p>이번 편의 목표는 셋 모두를 예방하는 힙 크기와 GC를 정하고, 일이 생겼을 때 로그로 원인을 찾는 것입니다.</p>
+</section>
+
+<!-- S2 -->
+<section class="lec" id="s2">
+  <p class="sec-no">2</p>
+  <h2>힙의 구조와 G1 영역</h2>
+  <p>Serial·Parallel GC는 6편에서 본 것처럼 힙을 젊은 세대(eden + survivor 두 칸)와 오래된 세대라는 큰 덩어리로 나눕니다. JDK 9부터 기본인 <strong>G1</strong>은 힙을 같은 크기의 작은 <strong>영역(region)</strong> 수백~수천 개로 나누고, 영역마다 역할을 그때그때 붙입니다. 쓰레기가 많은 영역부터 골라 치우기 때문에 이름이 Garbage-First입니다.</p>
+  <div class="panel">
+    <h4>G1 영역 시뮬레이터</h4>
+    <p class="small muted" style="margin-bottom:6px">"요청 처리"를 여러 번 눌러 보세요. eden이 차면 Young GC가 자동으로 돌고, 오래된 영역이 쌓이면 G1이 동시 표시(concurrent mark)를 거쳐 Mixed GC로 치웁니다. 원리를 보여 주는 단순 모형입니다.</p>
+    <div class="row">
+      <button class="btn primary sm" type="button" id="rgAlloc">요청 처리 (객체 할당)</button>
+      <button class="btn sm" type="button" id="rgHum">큰 객체 하나 (영역 절반 이상)</button>
+      <button class="btn sm" type="button" id="rgAuto">자동으로 30번</button>
+      <button class="btn sm" type="button" id="rgReset">초기화</button>
+    </div>
+    <div class="regions" id="regions"></div>
+    <div class="rleg"><span><i style="background:var(--node)"></i>E eden (새 객체)</span><span><i style="background:var(--compat)"></i>S survivor</span><span><i style="background:var(--new)"></i>O old (살아 있음)</span><span><i style="background:color-mix(in srgb,var(--new) 45%,var(--panel2))"></i>O old (쓰레기가 많음)</span><span><i style="background:var(--warn)"></i>H humongous (큰 객체)</span><span><i style="background:var(--panel2)"></i>빈 영역</span></div>
+    <div class="stats">
+      <div class="stat"><div class="l">Young GC</div><div class="v" id="rgY">0</div></div>
+      <div class="stat"><div class="l">Mixed GC</div><div class="v" id="rgM">0</div></div>
+      <div class="stat p99"><div class="l">Full GC</div><div class="v" id="rgF">0</div></div>
+      <div class="stat"><div class="l">힙 점유</div><div class="v" id="rgU">0%</div></div>
+    </div>
+    <div class="verdict" id="rgTxt"></div>
+  </div>
+  <div class="note"><span class="nt">큰 객체(humongous)를 조심하라</span><p>영역 크기의 절반을 넘는 객체(큰 배열, 거대한 JSON 문자열)는 연속된 영역 여러 개를 통째로 차지하고 오래된 세대처럼 취급됩니다. 이런 할당이 잦으면 힙이 빨리 조각나 GC가 잦아집니다. 실측 로그에도 <code>(G1 Humongous Allocation)</code>이 원인으로 찍힌 GC가 있었습니다. 영역 크기는 힙 크기에 따라 1~32MB로 정해집니다.</p></div>
+</section>
+
+<!-- S3 -->
+<section class="lec" id="s3">
+  <p class="sec-no">3</p>
+  <h2>힙 크기 정하기</h2>
+  <h3>1단계: 살아 있는 데이터(live set)를 잰다</h3>
+  <p>힙 크기의 출발점은 "GC를 아무리 해도 남는 데이터의 크기"입니다. 캐시, 세션, 커넥션 풀, 적재된 설정 같은 것들입니다. 재는 법은 간단합니다. 평소 부하를 준 상태에서 <b>Full GC 직후의 힙 사용량</b>을 봅니다.</p>
+  <ul>
+    <li><code>jcmd 1 GC.run</code>으로 Full GC를 일으킨 뒤 <code>jcmd 1 GC.heap_info</code>로 사용량 확인 (운영에서는 멈춤이 생기니 조심)</li>
+    <li>또는 GC 로그의 <code>Pause Full … 94M-&gt;85M</code>에서 화살표 뒤 숫자</li>
+  </ul>
+  <p>perf-lab에서 <code>LIVE_MB=60</code>으로 띄우면 상품 캐시 30만 개 남짓이 늘 살아 있고, 클래스 히스토그램으로 잰 크기는 약 53~59MB였습니다(9장).</p>
+  <h3>2단계: 살아 있는 데이터의 몇 배로 잡을까</h3>
+  <p>여유 공간이 곧 "GC 없이 새 객체를 받을 수 있는 공간"입니다. 2편 4장 GC 시뮬레이터에서 본 것처럼 여유가 줄면 GC 횟수가 급격히 늘어납니다. 실측을 비율로 보면 다음과 같았습니다.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>설정</th><th>힙 ÷ 살아 있는 데이터</th><th>멈춤 비율</th><th>p99</th></tr></thead>
+    <tbody>
+      <tr><td>힙 100MB, 데이터 약 59MB (Serial)</td><td class="num">약 1.7배</td><td class="num" style="color:var(--bad)">31.0%</td><td class="num">191ms</td></tr>
+      <tr><td>힙 256MB, 데이터 약 59MB (Serial)</td><td class="num">약 4.3배</td><td class="num">0.8%</td><td class="num">207ms*</td></tr>
+      <tr><td>힙 100MB, 데이터 약 19MB (Serial)</td><td class="num">약 5.3배</td><td class="num">0.5%</td><td class="num">8.8ms</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted">* 힙 256MB·Serial의 p99가 높은 것은 Full GC 2번(최대 61ms)과 큰 old 영역을 가진 Young GC(최대 45ms)가 부하 초반에 몰렸기 때문입니다. 멈춤 비율은 낮아도 한 번의 멈춤이 길 수 있다는 점이 4장의 "GC 고르기"로 이어집니다.</p>
+  <p>널리 쓰이는 출발점은 <b>살아 있는 데이터의 3~4배</b>입니다. 2배 아래로 내려가면 위험하고, 짧은 멈춤이 중요할수록 더 넉넉하게 잡습니다.</p>
+
+  <div class="panel">
+    <h4>힙과 컨테이너 크기 출발점 계산기</h4>
+    <div class="ctrls">
+      <div class="ctrl"><label for="hzLive">살아 있는 데이터 (MB)</label><input type="number" id="hzLive" value="60" min="1"></div>
+      <div class="ctrl"><label for="hzMul">여유 배수</label><select id="hzMul"><option value="2">2배 (메모리 절약, 위험)</option><option value="3">3배</option><option value="4" selected>4배 (권장 출발점)</option><option value="5">5배 (짧은 멈춤 우선)</option></select></div>
+      <div class="ctrl"><label for="hzNon">힙 밖 메모리 예상 (MB)</label><input type="number" id="hzNon" value="150" min="20"></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="l">권장 힙 (-Xmx)</div><div class="v" id="hzHeap">-</div></div>
+      <div class="stat"><div class="l">컨테이너 메모리 한계</div><div class="v" id="hzLimit">-</div></div>
+      <div class="stat"><div class="l">MaxRAMPercentage로 쓰면</div><div class="v" id="hzPct">-</div></div>
+    </div>
+    <div class="verdict" id="hzTxt"></div>
+  </div>
+
+  <h3>옵션 두 가지 방식</h3>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>방식</th><th>예</th><th>장점</th><th>주의</th></tr></thead>
+    <tbody>
+      <tr><td>절대값</td><td><code>-Xms512m -Xmx512m</code></td><td>정확하고 예측 가능</td><td>컨테이너 메모리를 바꿀 때 함께 바꿔야 함</td></tr>
+      <tr><td>비율</td><td><code>-XX:MaxRAMPercentage=70</code></td><td>컨테이너 크기를 바꾸면 자동으로 따라감</td><td>작은 컨테이너에서는 힙 밖 비중이 커서 비율을 낮춰야 함 (6편 7장)</td></tr>
+    </tbody>
+  </table></div>
+  <p class="small muted"><code>-Xms</code>(시작 크기)를 <code>-Xmx</code>와 같게 하면 힙을 키우고 줄이는 비용과 그때의 GC가 사라집니다. 컨테이너는 메모리를 예약받아 쓰는 환경이라 같게 두는 경우가 많습니다. 비율 방식이면 <code>-XX:InitialRAMPercentage</code>를 같은 값으로 줍니다.</p>
+</section>
+
+<!-- S4 -->
+<section class="lec" id="s4">
+  <p class="sec-no">4</p>
+  <h2>GC 고르기</h2>
+  <p>3편 6장에서 GC는 처리량, 짧은 멈춤, 메모리 절약 셋 사이의 균형이라고 했습니다. HotSpot에는 성격이 다른 GC가 다섯 가지 있고 모두 <span class="tag compat">호환 17+</span>에서 쓸 수 있습니다.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>GC</th><th>옵션</th><th>성격</th><th>어울리는 곳</th></tr></thead>
+    <tbody>
+      <tr><td>Serial</td><td><code>-XX:+UseSerialGC</code></td><td>스레드 하나가 애플리케이션을 멈추고 청소. 추가 메모리가 가장 적음</td><td>CPU 1개, 아주 작은 힙. JDK 26 이하가 작은 컨테이너에서 자동 선택</td></tr>
+      <tr><td>Parallel</td><td><code>-XX:+UseParallelGC</code></td><td>여러 스레드가 멈추고 함께 청소. 총 처리량 최고, 멈춤은 길 수 있음</td><td>배치, 데이터 처리</td></tr>
+      <tr><td>G1</td><td><code>-XX:+UseG1GC</code></td><td>영역 단위로 나눠 청소하고 일부는 애플리케이션과 동시에. 멈춤 목표(<code>-XX:MaxGCPauseMillis</code>, 기본 200ms)를 맞추려 함</td><td>대부분의 웹 서비스. 기본값</td></tr>
+      <tr><td>ZGC</td><td><code>-XX:+UseZGC</code></td><td>거의 모든 작업을 동시에. 멈춤이 1ms 안팎. 메모리와 CPU를 더 씀</td><td>p99가 매우 중요한 서비스, 큰 힙 (11편)</td></tr>
+      <tr><td>Shenandoah</td><td><code>-XX:+UseShenandoahGC</code></td><td>ZGC와 비슷한 목표. Temurin 등 대부분의 OpenJDK 배포판에 포함(Oracle JDK에는 없음)</td><td>ZGC와 같음 (11편)</td></tr>
+    </tbody>
+  </table></div>
+  <p>실측에서 같은 힙 100MB, 같은 데이터 60MB일 때 GC만 Serial에서 G1으로 바꾸자 멈춤 비율이 <b>31.0%에서 1.8%</b>로, p99가 <b>191ms에서 55ms</b>로 줄었습니다. Serial은 old가 찰 때마다 Full GC(264번, 한 번에 최대 114ms)를 했지만, G1은 동시 표시와 Mixed GC로 old를 조금씩 치우며 Full GC를 1번으로 막았습니다. 대신 G1은 Young GC를 707번, 동시 표시 주기를 164번 돌았습니다. 힙이 좁으면 어떤 GC든 바쁩니다. GC를 바꾸는 것보다 힙을 넉넉히 주는 쪽(256MB·G1: 0.5%, p99 11ms)이 더 큰 효과였습니다.</p>
+  <div class="note"><span class="nt">원칙: 명시하라</span><p>운영 서버는 GC를 옵션으로 명시하세요. 6편에서 봤듯 JDK 26 이하는 CPU 2개 미만이거나 메모리가 약 1.8GB 미만이면 Serial을 고릅니다. JDK 27 <span class="tag new">최신 27</span>부터는 모든 환경에서 G1이 기본이지만, 명시해 두면 버전과 환경이 바뀌어도 동작이 같습니다.</p></div>
+</section>
+
+<!-- S5 -->
+<section class="lec" id="s5">
+  <p class="sec-no">5</p>
+  <h2>GC 로그 읽기</h2>
+  <p>JDK 9부터 GC 로그는 통합 로깅(<code>-Xlog</code>)으로 켭니다. 운영 서버에는 항상 켜 두기를 권합니다. 부담은 아주 작고, 문제가 생긴 뒤에는 켜 둔 로그만이 증거가 됩니다.</p>
+  <div class="codeslot solo" data-src="c-xlog" data-name="GC 로그 옵션 예"></div>
+  <div class="tabset">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="true" data-pane="lg-serial">Serial 로그</button>
+      <button type="button" role="tab" aria-selected="false" data-pane="lg-g1">G1 로그</button>
+    </div>
+    <div class="pane" data-pane="lg-serial">
+<div class="term"><span class="ak" data-k="sy1">[0.130s] GC(0) Pause Young (Allocation Failure) 18M->10M(61M) 11.956ms</span>
+<span class="ak" data-k="sf1">[0.243s] GC(5) Pause Full (Allocation Failure) 54M->54M(96M) 37.324ms</span>
+<span class="ak" data-k="sf2">[6.417s] GC(8) Pause Full (Allocation Failure) 92M->73M(96M) 62.405ms</span></div>
+      <div class="explain">밑줄 친 줄을 누르세요. 힙 100MB·데이터 60MB 실행의 실제 로그입니다.</div>
+    </div>
+    <div class="pane" data-pane="lg-g1" hidden>
+<div class="term"><span class="ak" data-k="g1">[0.103s] GC(0) Pause Young (Normal) (G1 Evacuation Pause) 4M->2M(66M) 2.546ms</span>
+<span class="ak" data-k="g2">[0.230s] GC(8) Pause Young (Concurrent Start) (G1 Humongous Allocation) 41M->37M(73M) 7.808ms</span>
+<span class="ak" data-k="g3">[0.238s] GC(9) Concurrent Mark Cycle</span>
+<span class="ak" data-k="g4">[0.305s] GC(9) Pause Remark 64M->63M(100M) 0.422ms
+[0.372s] GC(9) Pause Cleanup 64M->64M(100M) 0.059ms</span>
+[0.372s] GC(9) Concurrent Mark Cycle 133.942ms
+<span class="ak" data-k="g5">[6.124s] GC(13) Pause Young (Prepare Mixed) (G1 Evacuation Pause) 69M->65M(100M) 7.597ms
+[6.178s] GC(14) Pause Young (Mixed) (G1 Evacuation Pause) 77M->71M(100M) 3.958ms</span>
+<span class="ak" data-k="g6">[6.596s] GC(28) Pause Full (G1 Compaction Pause) 99M->75M(100M) 78.009ms</span></div>
+      <div class="explain">밑줄 친 줄을 누르세요. 힙 100MB·데이터 60MB를 G1으로 실행한 실제 로그입니다.</div>
+    </div>
+  </div>
+  <h3>로그 한 줄로 요약하기: gc-summary.sh</h3>
+  <p>수백 줄의 로그를 눈으로 볼 수는 없습니다. perf-lab에 멈춤 횟수·합계·최대·멈춤 비율을 계산하는 작은 스크립트를 넣었습니다. 맨 위 그래프의 숫자가 모두 이 스크립트로 계산한 것입니다.</p>
+  <div class="codeslot solo" data-src="c-gcsum" data-name="tools/gc-summary.sh"></div>
+  <p class="small muted">더 자세한 분석은 GC 로그 파일을 GCeasy, GCViewer 같은 도구에 넣으면 그래프로 볼 수 있습니다. 운영 로그를 외부 서비스에 올릴 때는 보안 정책을 확인하세요.</p>
+</section>
+
+<!-- S6 -->
+<section class="lec" id="s6">
+  <p class="sec-no">6</p>
+  <h2>실측 결과 정리</h2>
+  <p>제작 환경(CPU 1개를 k6와 함께 씀, JDK 21)에서 perf-lab Java 서버에 <code>/api/items?n=2000&amp;wait=0</code>을 초당 200건, 40초 보낸 결과입니다. 멈춤 통계는 서버 시작부터의 GC 로그 전체(약 46초)를 <code>gc-summary.sh</code>로 요약한 값입니다.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>설정</th><th>Young 멈춤</th><th>Full 멈춤</th><th>멈춤 비율</th><th>최대 멈춤</th><th>응답 p95 / p99</th></tr></thead>
+    <tbody>
+      <tr><td>A. 힙 256MB · Serial · 데이터 60MB</td><td class="num">100회 / 279ms</td><td class="num">2회 / 110ms</td><td class="num">0.8%</td><td class="num">60.8ms</td><td class="num">3.0ms / 207ms</td></tr>
+      <tr><td>B. 힙 100MB · Serial · 데이터 60MB</td><td class="num">7회 / 87ms</td><td class="num" style="color:var(--bad)">264회 / 14,151ms</td><td class="num" style="color:var(--bad)">31.0%</td><td class="num">113.8ms</td><td class="num">57.0ms / 191ms</td></tr>
+      <tr><td>C. 힙 100MB · G1 · 데이터 60MB</td><td class="num">707회 / 737ms</td><td class="num">1회 / 78ms</td><td class="num">1.8%</td><td class="num">78.0ms</td><td class="num">5.0ms / 54.6ms</td></tr>
+      <tr><td>D. 힙 256MB · G1 · 데이터 60MB</td><td class="num">114회 / 236ms</td><td class="num">0회</td><td class="num" style="color:var(--good)">0.5%</td><td class="num">16.9ms</td><td class="num">3.1ms / 11.0ms</td></tr>
+      <tr><td>E. 힙 100MB · Serial · 데이터 20MB</td><td class="num">220회 / 205ms</td><td class="num">1회 / 25ms</td><td class="num" style="color:var(--good)">0.5%</td><td class="num">25.0ms</td><td class="num">1.7ms / 8.8ms</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><b>B가 최악</b>: 살아 있는 데이터가 힙의 60%를 차지해, old가 찰 때마다 Full GC가 돌았습니다. 46초 중 14초를 멈춰 있었습니다. 그런데도 실패한 요청은 0건이었고 중앙값은 1ms 미만이었습니다. "에러는 없는데 가끔 느리다"는 GC 압박의 전형적인 모습입니다.</li>
+    <li><b>해결은 세 갈래</b>: 힙을 늘리거나(A·D), GC를 바꾸거나(C), 살아 있는 데이터를 줄이거나(E). 모두 B보다 크게 나아졌습니다.</li>
+    <li><b>가장 좋은 조합</b>: 넉넉한 힙 + G1(D)이 p99 11ms, 최대 멈춤 17ms로 가장 안정적이었습니다. 데이터를 줄인 E도 비슷하게 좋았습니다. 캐시가 정말 그만큼 필요한지 묻는 것도 튜닝입니다.</li>
+  </ul>
+</section>
+
+<!-- S7 -->
+<section class="lec" id="s7">
+  <p class="sec-no">7</p>
+  <h2>OutOfMemoryError 대응</h2>
+  <p>OutOfMemoryError(OOM)는 이름은 같아도 메시지에 따라 원인이 전혀 다릅니다. 로그에서 콜론 뒤 메시지를 먼저 봅니다.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>메시지</th><th>뜻</th><th>먼저 할 일</th></tr></thead>
+    <tbody>
+      <tr><td><code>Java heap space</code></td><td>힙이 꽉 참</td><td>살아 있는 데이터가 힙보다 큰지(힙 부족), 계속 늘어나는지(누수, 8장) 구분</td></tr>
+      <tr><td><code>GC overhead limit exceeded</code></td><td>Parallel GC에서 시간의 98% 이상을 GC에 쓰고도 2% 미만만 회수</td><td>사실상 heap space와 같음. GC 압박의 끝</td></tr>
+      <tr><td><code>Metaspace</code></td><td>클래스 정보 영역이 참</td><td>클래스를 동적으로 계속 만드는 코드(프록시·스크립트 엔진) 확인, <code>-XX:MaxMetaspaceSize</code></td></tr>
+      <tr><td><code>unable to create native thread</code></td><td>스레드를 더 만들 수 없음 (OS 한계 또는 메모리)</td><td>스레드 수 폭증 원인 확인. 스레드 풀 크기, 컨테이너 PID 한계 (2편 docker stats의 PIDS)</td></tr>
+      <tr><td><code>Direct buffer memory</code></td><td>NIO 다이렉트 버퍼 한계</td><td>네트워크 라이브러리의 버퍼 누수, <code>-XX:MaxDirectMemorySize</code></td></tr>
+      <tr><td>(메시지 없이 종료, 코드 137)</td><td>OS OOM Kill. OutOfMemoryError가 아님</td><td>힙 + 힙 밖이 컨테이너 한계를 넘음. 힙 비율 낮추기 (3장 계산기)</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>OOM이 나면 깔끔하게 죽게 하라</h3>
+  <p>OOM은 어디서든 터질 수 있어서, 이후 애플리케이션 상태를 믿을 수 없습니다. 실측에서도 옵션 없이 OOM이 나자 에러 처리기에서조차 다시 OOM이 나는 엉망인 출력만 남았습니다. 컨테이너 환경에서는 <b>즉시 종료하고 재시작</b>되게 하는 것이 정석이며, 원인 분석을 위해 힙 덤프를 남깁니다.</p>
+  <div class="tabset">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="true" data-pane="oom-none">옵션 없음</button>
+      <button type="button" role="tab" aria-selected="false" data-pane="oom-exit">+ExitOnOutOfMemoryError</button>
+      <button type="button" role="tab" aria-selected="false" data-pane="oom-dump">+HeapDump도 함께</button>
+    </div>
+    <div class="pane" data-pane="oom-none"><div class="term">Exception in thread "main"
+Exception: java.lang.OutOfMemoryError thrown from the UncaughtExceptionHandler in thread "main"</div><p class="small muted" style="margin-top:6px">힙 64MB에 데이터 80MB를 올리려 한 실제 출력. 무엇이 잘못됐는지 알기 어렵고, 요청 처리 중에 났다면 프로세스가 반쯤 고장 난 채로 살아 있을 수 있습니다.</p></div>
+    <div class="pane" data-pane="oom-exit" hidden><div class="term">Terminating due to java.lang.OutOfMemoryError: Java heap space</div><p class="small muted" style="margin-top:6px"><code>-XX:+ExitOnOutOfMemoryError</code>: 원인이 한 줄로 남고 즉시 종료됩니다. Kubernetes·Compose 재시작 정책이 새 컨테이너로 복구합니다.</p></div>
+    <div class="pane" data-pane="oom-dump" hidden><div class="term">java.lang.OutOfMemoryError: Java heap space
+Dumping heap to /tmp/oom.hprof ...
+Heap dump file created [86214679 bytes in 0.067 secs]
+Terminating due to java.lang.OutOfMemoryError: Java heap space</div><p class="small muted" style="margin-top:6px"><code>-XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=…</code>: 죽기 직전 힙 전체를 파일로 남깁니다. 힙 64MB에서 86MB짜리 파일이 생겼습니다. 운영 힙이 8GB면 덤프도 8GB 안팎이므로 디스크 공간을 확인하세요. 컨테이너가 사라지면 파일도 사라지므로 영구 볼륨 경로에 남깁니다.</p></div>
+  </div>
+  <div class="codeslot solo" data-src="c-prodopts" data-name="운영 서버의 메모리 관련 옵션 출발점"></div>
+</section>
+
+<!-- S8 -->
+<section class="lec" id="s8">
+  <p class="sec-no">8</p>
+  <h2>누수인가, 그냥 큰가</h2>
+  <p>힙 사용량 그래프는 원래 톱니 모양이라 오르내리는 것만으로는 판단할 수 없습니다. 봐야 할 것은 <strong>GC 직후의 바닥선</strong>입니다. 바닥선이 평평하면 정상(필요한 만큼 쓰는 중), 계속 올라가면 누수입니다. 아래는 GC 로그의 "GC 후 사용량"(화살표 뒤 숫자)을 시간 순으로 그린 실측입니다.</p>
+  <div class="panel">
+    <canvas id="afterChart" aria-label="GC 직후 힙 사용량 추이"></canvas>
+    <div class="legend"><span><i style="background:var(--good)"></i>정상: 힙 256MB, 데이터 60MB, 상품 API 초당 200건</span><span><i style="background:var(--bad)"></i>누수: 힙 128MB, 누수 API(<code>/api/leak?kb=100</code>) 초당 50건</span><span>● Full GC 직후 값</span></div>
+    <div class="verdict">정상 실행은 부하를 받는 40초 내내 GC 후 사용량이 <b>88MB에서 평평</b>합니다. 누수 실행은 GC를 할 때마다 바닥선이 5 → 19 → 31 → 43 → 57 → 82 → 109 → 120 → 123MB로 올라갔고, 마지막 1초 동안 Full GC를 6번 연달아 하고도 회수하지 못해 <b>28.5초에 OutOfMemoryError로 종료</b>됐습니다(<code>-XX:+ExitOnOutOfMemoryError</code>). 이후 k6 요청의 39%가 실패했습니다. 초당 5MB씩 새는 누수가 128MB 힙을 25초 만에 채웠습니다.</div>
+  </div>
+  <div class="note"><span class="nt">운영에서 누수를 일찍 잡는 법</span><p>GC 후 사용량(또는 Full GC 후 old 사용량)을 메트릭으로 모아 하루·일주일 단위로 봅니다. 4편 현장 사례처럼 누수는 짧은 부하 테스트에서는 안 보이고 몇 시간 뒤에 나타납니다. 재시작 주기가 일정한 서비스라면 누수를 의심하세요.</p></div>
+</section>
+
+<!-- S9 -->
+<section class="lec" id="s9">
+  <p class="sec-no">9</p>
+  <h2>클래스 히스토그램과 힙 덤프</h2>
+  <p>"무엇이 메모리를 차지하는가"를 보는 가장 빠른 방법은 <strong>클래스 히스토그램</strong>입니다. 클래스별 객체 수와 크기를 한 번에 보여 줍니다. <code>LIVE_MB=60</code>으로 띄운 서버의 실제 출력입니다.</p>
+  <div class="pane" style="display:block">
+<div class="term"> num     #instances         #bytes  class name (module)
+-------------------------------------------------------
+<span class="ak" data-k="hb">   1:        308784       29178240  [B (java.base@21.0.12.1)</span>
+<span class="ak" data-k="hn">   2:        301102        9635264  java.util.HashMap$Node (java.base@21.0.12.1)</span>
+<span class="ak" data-k="hs">   3:        308653        7407672  java.lang.String (java.base@21.0.12.1)</span>
+<span class="ak" data-k="hi">   4:        300134        4802144  java.lang.Integer (java.base@21.0.12.1)</span>
+<span class="ak" data-k="ht">   5:           277        2122480  [Ljava.util.HashMap$Node; (java.base@21.0.12.1)</span></div>
+    <div class="explain">줄을 누르세요. 다섯 줄을 합치면 약 53MB로, 이것이 상품 캐시(CATALOG) 30만 개의 실제 크기입니다.</div>
+  </div>
+  <p>히스토그램으로 "무엇이"는 알 수 있지만 "누가 붙잡고 있는가"는 알 수 없습니다. 그때 <strong>힙 덤프</strong>를 떠서 분석 도구(Eclipse MAT, VisualVM, IntelliJ IDEA의 프로파일러)로 엽니다. 도구는 "이 객체들을 붙잡고 있는 경로(GC 루트까지)"와 "이 객체를 지우면 함께 사라지는 크기(retained size)"를 보여 줍니다. 3편 GC 그래프 실험의 "루트에서 닿는가"를 실제 데이터로 따라가는 것입니다.</p>
+  <div class="note warn"><span class="nt">힙 덤프 주의 세 가지</span><p>① 덤프를 뜨는 동안 애플리케이션이 멈춥니다(힙이 클수록 길게). ② 파일 크기가 힙 사용량과 비슷합니다. ③ 메모리의 모든 데이터(개인정보, 비밀번호, 토큰)가 들어 있으므로 일반 로그처럼 다루면 안 됩니다.</p></div>
+</section>
+
+<!-- S10 -->
+<section class="lec" id="s10">
+  <p class="sec-no">10</p>
+  <h2>실습: GC 멈춤 재현과 해결</h2>
+  <h3>10-1. perf-lab 변경</h3>
+  <p>Java 서버에 두 가지를 더했습니다. 시작할 때 상품 캐시를 <code>LIVE_MB</code>만큼 채워 들고 있는 기능과, 부를 때마다 메모리를 쌓기만 하는 누수 API <code>/api/leak</code>입니다. 그리고 GC 로그 요약 스크립트 <code>tools/gc-summary.sh</code>를 추가했습니다.</p>
+  <div class="dl">
+    <div style="flex:1 1 260px"><b>7편 기준 perf-lab 전체를 한 번에 만들기</b><span class="small muted">파일 12개(6편까지의 파일 + 갱신된 java/App.java·compose.yaml + tools/gc-summary.sh)를 만드는 셸 스크립트입니다.</span></div>
+    <button class="btn primary" type="button" id="dlSetup">setup-perf-lab.sh 내려받기</button>
+  </div>
+  <div class="tabset">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" aria-selected="true" data-pane="f7-diff">App.java 추가 부분</button>
+      <button type="button" role="tab" aria-selected="false" data-pane="f7-java">java/App.java 전체</button>
+      <button type="button" role="tab" aria-selected="false" data-pane="f7-svc">compose.yaml (java 부분)</button>
+    </div>
+    <div class="pane" data-pane="f7-diff"><div class="codeslot" data-src="c-diff" data-name="App.java에 더한 코드"></div></div>
+    <div class="pane" data-pane="f7-java" hidden><div class="codeslot" data-src="c-app-java" data-name="java/App.java"></div></div>
+    <div class="pane" data-pane="f7-svc" hidden><div class="codeslot" data-src="c-java-svc" data-name="compose.yaml 의 java 서비스"></div></div>
+  </div>
+  <h3>10-2. 다섯 가지 실험</h3>
+  <p>여러분의 환경(CPU 2개, JDK 25)에서는 기본 GC가 G1이므로, 제작 환경과 같은 조건을 만들려고 실험 2에서는 Serial을 명시합니다.</p>
+  <div class="codeslot solo" data-src="c-exp" data-name="터미널"></div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>실험</th><th>볼 것</th><th>제작 환경 결과</th></tr></thead>
+    <tbody>
+      <tr><td>1. 살아 있는 데이터 재기</td><td>Full GC 후 old 사용량, 히스토그램 상위</td><td>old 약 44MB + α, 히스토그램 상위 5개 합 약 53MB</td></tr>
+      <tr><td>2. 힙 100MB로 멈춤 재현</td><td>gc-summary의 멈춤 비율, k6 p95·p99</td><td>Full 264회, 멈춤 31%, p95 57ms, p99 191ms (6장 B)</td></tr>
+      <tr><td>3. 해결 네 가지</td><td>같은 조건에서 멈춤 비율과 p99</td><td>힙 256MB 0.8%, G1 1.8%, 데이터 20MB 0.5%, 256MB+G1 0.5% (6장 A·C·E·D)</td></tr>
+      <tr><td>4. 누수 재현</td><td>GC 후 사용량이 계속 오르는지, 종료 메시지, 컨테이너 상태</td><td>바닥선 5 → 123MB, 28.5초에 OOM 종료, 요청 39% 실패 (8장)</td></tr>
+      <tr><td>5. OOM 때 힙 덤프</td><td>덤프 파일 생성, 크기</td><td>힙 64MB에서 약 86MB 덤프 (7장)</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- S11 -->
+<section class="lec" id="s11">
+  <p class="sec-no">11</p>
+  <h2>현장 사례</h2>
+  <div class="cases">
+    <div class="case">
+      <h4>에러는 0건인데 "가끔 멈춘다"</h4>
+      <p>상품 정보를 메모리에 통째로 캐시한 서비스에서 p99만 1초를 넘었습니다. GC 로그를 켜 보니 Full GC가 분당 수십 번이었고, Full GC 후에도 힙의 75%가 차 있었습니다. 캐시가 커지면서 힙이 살아 있는 데이터의 1.3배밖에 안 됐던 것입니다.</p>
+      <div class="lesson">GC 로그를 항상 켜 두고, Full GC 후 사용량을 힙 크기와 비교합니다 (3·5장).</div>
+    </div>
+    <div class="case">
+      <h4>힙을 두 배로 늘렸더니 OOM Kill</h4>
+      <p>위 문제를 고치려고 컨테이너 2GB는 그대로 둔 채 <code>-Xmx</code>만 1GB에서 2GB로 올렸습니다. GC 멈춤은 줄었지만 몇 시간 뒤 종료 코드 137로 재시작됐습니다. 힙 밖 메모리를 넣을 자리가 없어진 것입니다.</p>
+      <div class="lesson">힙을 늘리면 컨테이너 한계도 같이 늘립니다. 3장 계산기의 '힙 + 힙 밖 + 여유'.</div>
+    </div>
+    <div class="case">
+      <h4>매주 월요일 새벽의 재시작</h4>
+      <p>배포는 금요일 오후에만 하는데, 서비스가 매주 월요일 새벽에 OOM으로 재시작됐습니다. 사용자 세션을 정적 맵에 넣고 만료 시 지우는 코드에 버그가 있어 세션이 쌓이기만 했습니다. 주말에도 사용자가 적게나마 있어서, 금요일 배포 후 약 60시간이 지나 힙이 찼던 것입니다.</p>
+      <div class="lesson">재시작 간격이 일정하면 누수를 의심합니다. GC 후 사용량의 장기 추세와 히스토그램으로 확인 (8·9장).</div>
+    </div>
+    <div class="case">
+      <h4>로그 한 줄에 10MB짜리 JSON</h4>
+      <p>G1을 쓰는 서비스에서 특정 API만 호출되면 GC가 급증했습니다. 로그에 <code>G1 Humongous Allocation</code>이 반복됐고, 원인은 디버그 로그에 거대한 응답 JSON 전체를 문자열로 만들어 넣는 코드였습니다.</p>
+      <div class="lesson">큰 객체(영역 크기의 절반 이상)는 G1에서 특히 비쌉니다. 스트리밍 처리, 로그 크기 제한 (2장).</div>
+    </div>
+  </div>
+</section>
+
+<!-- S12 -->
+<section class="lec" id="s12">
+  <p class="sec-no">12</p>
+  <h2>확인 퀴즈</h2>
+  <p>답을 누르면 바로 해설이 나옵니다.</p>
+  <div id="quiz"></div>
+  <div class="verdict" id="quizScore"></div>
+</section>
+
+<!-- S13 -->
+<section class="lec" id="s13">
+  <p class="sec-no">13</p>
+  <h2>용어 사전</h2>
+  <input type="text" id="glFilter" placeholder="용어 검색 (예: Full GC, live set, 덤프)" aria-label="용어 검색">
+  <div class="gl" id="glList"></div>
+</section>
+
+<!-- S14 -->
+<section class="lec" id="s14">
+  <p class="sec-no">14</p>
+  <h2>체크리스트와 다음 편</h2>
+  <p>아래 항목에 모두 자신 있게 체크할 수 있으면 7편을 마친 것입니다.</p>
+  <div class="bar-outer"><div class="bar-inner" id="ckBar"></div></div>
+  <p class="small muted" id="ckTxt" style="margin-top:6px"></p>
+  <div class="check" id="ckList"></div>
+  <div class="next">
+    <div>
+      <div class="small muted">다음 편 (Level 1 Java / 8편)</div>
+      <div style="font-weight:600;font-size:1.1rem">느린 곳 찾기</div>
+      <div class="small muted">메모리 다음은 CPU입니다. JDK Flight Recorder(JFR)와 async-profiler로 불꽃 그래프를 그려 일부러 느리게 만든 코드의 범인을 찾고, 마이크로벤치마크 도구 JMH를 맛봅니다.</div>
+    </div>
+  </div>
+  <p class="footer">백엔드 퍼포먼스 튜닝 강의 (Java·Node.js·Python) 7편. 버전 기준: JDK 27 / Node.js 26 LTS / Python 3.15 / k6 2.4.0 (2026년 11월). 실측 값과 로그는 제작 환경(CPU 1개를 k6와 함께 씀, JDK 21, k6 2.4.0)에서 얻은 것입니다. G1 영역 시뮬레이터는 원리를 보여 주는 단순 모형입니다.</p>
+</section>
+</main>
+</div>
+<script type="text/plain" id="c-compose"># perf-lab: 백엔드 퍼포먼스 튜닝 강의 실습 랩 (7편 기준)
+# 세 언어 샘플 서버 + 가짜 DB + k6 부하 생성기
+name: perf-lab
+
+# 5편: 세 서버가 함께 쓰는 공통 처방 설정. 명령 앞에 POOL_SIZE=4 처럼 붙여서 바꿈
+x-app-env: &app-env
+  DB_URL: http://db:9000
+  POOL_SIZE: ${POOL_SIZE:-16}             # 커넥션 풀 크기
+  POOL_TIMEOUT_MS: ${POOL_TIMEOUT_MS:-1000} # 풀 자리를 기다리는 한도
+  DB_TIMEOUT_MS: ${DB_TIMEOUT_MS:-0}      # DB 응답 한도 (0 = 무한)
+  KEEPALIVE: ${KEEPALIVE:-1}              # DB 연결 재사용 (1 = 켬)
+  CACHE_TTL_MS: ${CACHE_TTL_MS:-0}        # 캐시 유지 시간 (0 = 끔)
+  DB_QUERY_MS: ${DB_QUERY_MS:-20}         # 쿼리 하나의 DB 처리 시간
+
+x-limits: &limits
+  resources:
+    limits: { cpus: "2", memory: 512M }   # 서버마다 CPU 2개, 메모리 512MB로 고정
+
+services:
+  java:
+    image: eclipse-temurin:25-jdk
+    working_dir: /app
+    # 6편: 먼저 컴파일하고 실행 (운영과 같은 방식). JAVA_OPTS로 JVM 옵션을 넘김
+    #      exec 덕분에 java가 1번 프로세스가 되어 'jcmd 1 ...'로 바로 관찰할 수 있음
+    command: ["sh", "-c", "javac -d /tmp/classes App.java && exec java $$JAVA_OPTS -cp /tmp/classes App"]
+    volumes: ["./java:/app"]
+    ports: ["8081:8081"]
+    environment:
+      <<: *app-env
+      JAVA_OPTS: ${JAVA_OPTS:-}             # 예: JAVA_OPTS="-Xint" docker compose up -d --force-recreate java
+      LIVE_MB: ${LIVE_MB:-0}                # 7편: 늘 살아 있는 캐시 데이터 크기(MB)
+    deploy: *limits
+
+  node:
+    image: node:26-slim
+    working_dir: /app
+    command: ["node", "app.js"]
+    volumes: ["./node:/app"]
+    ports: ["8082:8082"]
+    environment: *app-env
+    deploy: *limits
+
+  python:
+    image: python:3.15-slim
+    working_dir: /app
+    command: ["python", "-u", "app.py"]
+    volumes: ["./python:/app"]
+    ports: ["8083:8083"]
+    environment: *app-env
+    deploy: *limits
+
+  db:                                      # 5편: DB처럼 동작하는 가짜 서버
+    image: node:26-slim
+    working_dir: /app
+    command: ["node", "db.js"]
+    volumes: ["./db:/app"]
+    ports: ["9000:9000"]                    # /stats 로 연결 수·쿼리 수 확인
+    environment:
+      MAX_CONC: ${MAX_CONC:-32}             # 동시 실행 한도
+      CONNECT_COST_MS: ${CONNECT_COST_MS:-10} # 새 연결 준비 비용
+      SLOW_PCT: ${SLOW_PCT:-0}              # 느린 쿼리 비율(%)
+      SLOW_MS: ${SLOW_MS:-3000}             # 느린 쿼리 시간
+    deploy:
+      resources:
+        limits: { cpus: "1", memory: 256M }
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["tools"]                     # docker compose up 으로는 뜨지 않고, run 할 때만 사용
+    working_dir: /scripts
+    volumes: ["./k6:/scripts"]
+    ports: ["5665:5665"]                    # 웹 대시보드
+</script>
+<script type="text/plain" id="c-db">// perf-lab 가짜 DB (Node.js). 실제 DB 대신, DB처럼 동작하는 HTTP 서버입니다.
+//  - 새 연결의 첫 요청에 CONNECT_COST_MS 만큼 준비 비용 (인증·세션 생성 흉내)
+//  - 동시에 MAX_CONC 개까지만 실행, 나머지는 줄을 섬 (DB의 동시 실행 한도 흉내)
+//  - SLOW_PCT % 의 쿼리는 SLOW_MS 동안 걸림 (가끔 느린 쿼리 흉내)
+const http = require('node:http');
+
+const MAX = Number(process.env.MAX_CONC ?? 32);
+const COST = Number(process.env.CONNECT_COST_MS ?? 10);
+const SLOW_PCT = Number(process.env.SLOW_PCT ?? 0);
+const SLOW_MS = Number(process.env.SLOW_MS ?? 3000);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+let running = 0;
+const waiting = [];
+const acquire = () => (running < MAX ? (running++, Promise.resolve()) : new Promise((r) => waiting.push(r)));
+const release = () => { const next = waiting.shift(); if (next) next(); else running--; };
+
+const stats = { connections: 0, queries: 0, slowQueries: 0, maxRunning: 0 };
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://db');
+  const send = (obj) => {
+    const body = JSON.stringify(obj);
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+  };
+  if (url.pathname === '/stats') return send({ ...stats, running, waiting: waiting.length });
+  if (url.pathname === '/reset') { Object.assign(stats, { connections: 0, queries: 0, slowQueries: 0, maxRunning: 0 }); return send({ reset: true }); }
+  if (url.pathname !== '/query') { res.writeHead(404, { 'Content-Length': 0 }); return res.end(); }
+
+  if (!req.socket.seen) { req.socket.seen = true; await sleep(COST); }   // 새 연결 준비 비용
+  await acquire();                                                          // 동시 실행 한도
+  stats.queries++;
+  stats.maxRunning = Math.max(stats.maxRunning, running);
+  try {
+    let ms = Number(url.searchParams.get('ms') ?? 20);
+    if (Math.random() * 100 < SLOW_PCT) { ms = SLOW_MS; stats.slowQueries++; }
+    await sleep(ms);
+  } finally {
+    release();
+  }
+  const id = Number(url.searchParams.get('id') ?? 0);
+  send({ id, name: `order-${id}`, amount: (id % 97) * 1000 });
+});
+server.on('connection', () => { stats.connections++; });
+server.keepAliveTimeout = 65_000;   // 클라이언트가 연결을 오래 재사용할 수 있게 (3장 참고)
+server.listen(9000, () => console.log(`db on :9000 (MAX_CONC=${MAX}, CONNECT_COST_MS=${COST}, SLOW_PCT=${SLOW_PCT})`));
+</script>
+<script type="text/plain" id="c-k-orders">// 5편: 주문 조회 API에 열린 모델 부하. 결과 끝에 상태 코드별 개수를 보여 줌
+import http from 'k6/http';
+import { Counter } from 'k6/metrics';
+
+const TARGET = __ENV.TARGET || 'http://java:8081';
+const IDS = Number(__ENV.IDS || 1000);           // 주문 ID 범위 (캐시 적중률에 영향)
+
+const ok = new Counter('status_200');
+const poolTimeout = new Counter('status_503_pool_timeout');
+const dbTimeout = new Counter('status_504_db_timeout');
+const cacheHit = new Counter('cache_hit');
+
+export const options = {
+  scenarios: {
+    open: {
+      executor: 'constant-arrival-rate',
+      rate: Number(__ENV.RATE || 300),
+      timeUnit: '1s',
+      duration: __ENV.DURATION || '60s',
+      preAllocatedVUs: 100,
+      maxVUs: 2000,
+    },
+  },
+  summaryTrendStats: ['avg', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+};
+
+export default function () {
+  const id = 1 + Math.floor(Math.random() * IDS);
+  const res = http.get(`${TARGET}/api/orders?id=${id}`, { tags: { name: 'orders' }, timeout: '30s' });
+  if (res.status === 200) {
+    ok.add(1);
+    if (res.body.includes('"source":"cache"')) cacheHit.add(1);
+  } else if (res.status === 503) poolTimeout.add(1);
+  else if (res.status === 504) dbTimeout.add(1);
+}
+</script>
+<script type="text/plain" id="c-k-warmup">// 6편: 서버를 막 띄운 직후부터 60초를 10초 구간 6개로 나눠, 구간마다 응답 시간을 따로 봄
+import http from 'k6/http';
+import { sleep } from 'k6';
+
+const TARGET = __ENV.TARGET || 'http://java:8081';
+const PATH = __ENV.PATH_Q || '/api/items?n=200&wait=0';   // 기다림 없이 JSON 200개 만들기 (순수 계산)
+const RATE = Number(__ENV.RATE || 100);
+const STARTS = [0, 10, 20, 30, 40, 50];
+const name = (s) => `t${String(s).padStart(2, '0')}s`;    // t00s, t10s, ... t50s
+
+export const options = {
+  // 10초짜리 시나리오 6개를 이어 붙임. 각 구간의 결과가 따로 집계됨
+  scenarios: Object.fromEntries(STARTS.map((s) => [name(s), {
+    executor: 'constant-arrival-rate', rate: RATE, timeUnit: '1s',
+    duration: '10s', startTime: `${s}s`, preAllocatedVUs: 50, maxVUs: 500,
+  }])),
+  // 요령: 언제나 통과하는 합격선(>=0)을 걸면, 요약의 THRESHOLDS 칸에 구간별 값이 한 줄씩 나옴
+  thresholds: Object.fromEntries(STARTS.map((s) => [`http_req_duration{scenario:${name(s)}}`, ['med>=0', 'p(99)>=0']])),
+  summaryTrendStats: ['med', 'p(95)', 'p(99)', 'max'],
+};
+
+// 서버가 응답할 때까지 기다렸다가 시작 (재시작 직후 바로 실행해도 됨)
+export function setup() {
+  for (let i = 0; i < 120; i++) {
+    if (http.get(`${TARGET}/health`).status === 200) return;
+    sleep(0.5);
+  }
+  throw new Error('서버가 60초 안에 뜨지 않았습니다');
+}
+
+export default function () {
+  http.get(`${TARGET}${PATH}`);
+}
+</script>
+<script type="text/plain" id="c-app-java">import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
+import java.net.HttpURLConnection;
+import java.net.InetSocketAddress;
+import java.net.SocketTimeoutException;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+
+// perf-lab 샘플 API (Java). 이후 강의에서도 이 서버를 계속 고쳐 가며 씁니다.
+public class App {
+    static final long START = System.currentTimeMillis();
+    static final ThreadMXBean CPU = ManagementFactory.getThreadMXBean();
+
+    // ---- 5편: 공통 처방 실험용 설정 (환경 변수로 바꿈) ----
+    static final String DB_URL = env("DB_URL", "http://db:9000");
+    static final int POOL_SIZE = Integer.parseInt(env("POOL_SIZE", "16"));          // 커넥션 풀 크기
+    static final int POOL_TIMEOUT_MS = Integer.parseInt(env("POOL_TIMEOUT_MS", "1000")); // 풀 자리 기다리는 한도
+    static final int DB_TIMEOUT_MS = Integer.parseInt(env("DB_TIMEOUT_MS", "0"));   // DB 응답 한도, 0 = 무한
+    static final boolean KEEPALIVE = env("KEEPALIVE", "1").equals("1");             // 연결 재사용 여부
+    static final int CACHE_TTL_MS = Integer.parseInt(env("CACHE_TTL_MS", "0"));     // 캐시 유지 시간, 0 = 끔
+    static final int DB_QUERY_MS = Integer.parseInt(env("DB_QUERY_MS", "20"));      // 쿼리 하나의 DB 처리 시간
+    static final Semaphore POOL = new Semaphore(POOL_SIZE, true);
+    record Cached(String row, long expiresAt) {}
+    static final ConcurrentHashMap<Integer, Cached> CACHE = new ConcurrentHashMap<>();
+
+    // ---- 7편: 메모리 실험용 ----
+    static final int LIVE_MB = Integer.parseInt(env("LIVE_MB", "0"));   // 늘 살아 있는 데이터 크기 (캐시 흉내)
+    static final Map<Integer, String> CATALOG = new HashMap<>();          // 시작할 때 채우고 계속 들고 있음
+    static final List<byte[]> LEAK = new ArrayList<>();                   // /api/leak 이 쌓기만 하는 곳 (누수 흉내)
+
+    public static void main(String[] args) throws Exception {
+        System.setProperty("sun.net.httpserver.nodelay", "true");   // 1편 과제 5 참고
+        System.setProperty("http.keepAlive", String.valueOf(KEEPALIVE));          // DB 연결 재사용 켜기/끄기
+        System.setProperty("http.maxConnections", String.valueOf(POOL_SIZE));    // 재사용할 연결을 풀 크기만큼 보관
+        int threads = Integer.parseInt(System.getenv().getOrDefault("THREADS", "64"));
+        // 7편: 상품 카탈로그 캐시 흉내. 항목 하나가 약 180바이트라 1MB당 약 5,600개
+        for (int i = 0; i < LIVE_MB * 5_600; i++) {
+            CATALOG.put(i, "product-" + i + "-" + "x".repeat(60));
+        }
+        HttpServer server = HttpServer.create(new InetSocketAddress(8081), 1024);
+
+        server.createContext("/health", ex -> reply(ex, "{\"status\":\"ok\",\"runtime\":\"java " + Runtime.version() + "\"}"));
+
+        // 상품 목록: DB 조회를 wait ms 기다린 뒤, 상품 n개를 JSON으로 만들어 응답
+        server.createContext("/api/items", ex -> {
+            int n = param(ex, "n", 20), wait = param(ex, "wait", 20);
+            sleep(wait);
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < n; i++) {
+                if (i > 0) sb.append(',');
+                sb.append("{\"id\":").append(i).append(",\"name\":\"item-").append(i)
+                  .append("\",\"price\":").append((i % 100) + 0.5).append('}');
+            }
+            reply(ex, sb.append(']').toString());
+        });
+
+        // 계산: 이 스레드가 CPU를 ms만큼 쓸 때까지 계산
+        server.createContext("/api/cpu", ex -> {
+            long end = CPU.getCurrentThreadCpuTime() + param(ex, "ms", 10) * 1_000_000L;
+            double x = 0;
+            while (CPU.getCurrentThreadCpuTime() < end) {
+                for (int i = 0; i < 1000; i++) x += Math.sqrt(x + 1);
+            }
+            reply(ex, "{\"cpu\":\"done\",\"x\":" + ((long) x % 10) + "}");
+        });
+
+        // 가끔 멈추는 API: 10초마다 1초 동안 모든 요청이 멈춤 (GC 멈춤 흉내), 평소엔 5ms
+        server.createContext("/api/pausy", ex -> {
+            long phase = (System.currentTimeMillis() - START) % 10_000;
+            if (phase < 1_000) sleep(1_000 - phase);
+            sleep(5);
+            reply(ex, "{\"pausy\":\"done\"}");
+        });
+
+        // 5편: 주문 조회. 캐시 → 풀 자리 얻기 → DB 조회 (타임아웃) → 캐시에 저장
+        server.createContext("/api/orders", ex -> {
+            int id = param(ex, "id", 1);
+            if (CACHE_TTL_MS > 0) {
+                Cached c = CACHE.get(id);
+                if (c != null && c.expiresAt() > System.currentTimeMillis()) {
+                    reply(ex, 200, "{\"source\":\"cache\",\"row\":" + c.row() + "}");
+                    return;
+                }
+            }
+            long t0 = System.nanoTime();
+            boolean got;
+            try { got = POOL.tryAcquire(POOL_TIMEOUT_MS, TimeUnit.MILLISECONDS); }
+            catch (InterruptedException e) { Thread.currentThread().interrupt(); got = false; }
+            if (!got) { reply(ex, 503, "{\"error\":\"pool timeout\"}"); return; }
+            long waited = (System.nanoTime() - t0) / 1_000_000;
+            int code; String body;
+            try {
+                String row = queryDb(id);
+                if (CACHE_TTL_MS > 0) CACHE.put(id, new Cached(row, System.currentTimeMillis() + CACHE_TTL_MS));
+                code = 200; body = "{\"source\":\"db\",\"poolWaitMs\":" + waited + ",\"row\":" + row + "}";
+            } catch (SocketTimeoutException e) {
+                code = 504; body = "{\"error\":\"db timeout\"}";
+            } catch (IOException e) {
+                code = 502; body = "{\"error\":\"db error\"}";
+            } finally {
+                POOL.release();
+            }
+            reply(ex, code, body);
+        });
+
+        // 7편: 누수 흉내. 부를 때마다 kb만큼 쌓기만 함. /api/leak/reset 으로 비움
+        server.createContext("/api/leak", ex -> {
+            if (ex.getRequestURI().getPath().endsWith("/reset")) {
+                synchronized (LEAK) { LEAK.clear(); }
+                reply(ex, "{\"leak\":\"cleared\"}");
+                return;
+            }
+            int kb = param(ex, "kb", 100);
+            long totalKb;
+            synchronized (LEAK) {
+                LEAK.add(new byte[kb * 1024]);
+                totalKb = (long) LEAK.size() * kb;
+            }
+            reply(ex, "{\"leakedKb\":" + totalKb + "}");
+        });
+
+        server.setExecutor(Executors.newFixedThreadPool(threads));
+        server.start();
+        System.out.println("java perf-lab on :8081 (threads=" + threads + ", pool=" + POOL_SIZE + ", keepalive=" + KEEPALIVE
+                + ", dbTimeout=" + DB_TIMEOUT_MS + ", cacheTtl=" + CACHE_TTL_MS + ", liveMb=" + LIVE_MB + ")");
+    }
+
+    static String queryDb(int id) throws IOException {
+        URI uri = URI.create(DB_URL + "/query?id=" + id + "&ms=" + DB_QUERY_MS);
+        HttpURLConnection c = (HttpURLConnection) uri.toURL().openConnection();
+        c.setConnectTimeout(DB_TIMEOUT_MS);   // 0이면 무한정 기다림
+        c.setReadTimeout(DB_TIMEOUT_MS);
+        try (InputStream in = c.getInputStream()) {   // 끝까지 읽고 닫아야 연결이 재사용됨
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    static String env(String key, String def) {
+        String v = System.getenv(key);
+        return v == null || v.isEmpty() ? def : v;
+    }
+
+    static int param(HttpExchange ex, String key, int def) {
+        String q = ex.getRequestURI().getQuery();
+        if (q != null) for (String kv : q.split("&")) {
+            String[] p = kv.split("=", 2);
+            if (p.length == 2 && p[0].equals(key)) return Integer.parseInt(p[1]);
+        }
+        return def;
+    }
+
+    static void sleep(long ms) {
+        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    }
+
+    static void reply(HttpExchange ex, String json) throws IOException {
+        reply(ex, 200, json);
+    }
+
+    static void reply(HttpExchange ex, int code, String json) throws IOException {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        ex.getResponseHeaders().set("Content-Type", "application/json");
+        ex.sendResponseHeaders(code, body.length);
+        try (OutputStream os = ex.getResponseBody()) { os.write(body); }
+    }
+}
+</script>
+<script type="text/plain" id="c-app-node">// perf-lab 샘플 API (Node.js). 이후 강의에서도 이 서버를 계속 고쳐 가며 씁니다.
+const http = require('node:http');
+
+const START = Date.now();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ---- 5편: 공통 처방 실험용 설정 (환경 변수로 바꿈) ----
+const env = (k, d) => process.env[k] || d;
+const cfg = {
+  dbUrl: env('DB_URL', 'http://db:9000'),
+  pool: Number(env('POOL_SIZE', 16)),              // 커넥션 풀 크기
+  poolTimeout: Number(env('POOL_TIMEOUT_MS', 1000)), // 풀 자리 기다리는 한도
+  dbTimeout: Number(env('DB_TIMEOUT_MS', 0)),      // DB 응답 한도, 0 = 무한
+  keepalive: env('KEEPALIVE', '1') === '1',        // 연결 재사용 여부
+  cacheTtl: Number(env('CACHE_TTL_MS', 0)),        // 캐시 유지 시간, 0 = 끔
+  queryMs: Number(env('DB_QUERY_MS', 20)),         // 쿼리 하나의 DB 처리 시간
+};
+const agent = new http.Agent({ keepAlive: cfg.keepalive, maxSockets: cfg.pool });
+const cache = new Map();
+
+// 풀 자리: 비어 있으면 바로, 아니면 poolTimeout까지 줄 서서 기다림
+let slots = cfg.pool;
+const waiters = [];
+function acquire() {
+  if (slots > 0) { slots--; return Promise.resolve(true); }
+  return new Promise((resolve) => {
+    const w = { resolve, timer: setTimeout(() => { waiters.splice(waiters.indexOf(w), 1); resolve(false); }, cfg.poolTimeout) };
+    waiters.push(w);
+  });
+}
+function release() {
+  const w = waiters.shift();
+  if (w) { clearTimeout(w.timer); w.resolve(true); } else slots++;
+}
+
+function queryDb(id) {
+  return new Promise((resolve, reject) => {
+    const req = http.get(`${cfg.dbUrl}/query?id=${id}&ms=${cfg.queryMs}`, { agent }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (d) => { body += d; });
+      res.on('end', () => resolve(body));        // 끝까지 읽어야 연결이 재사용됨
+      res.on('error', reject);
+    });
+    if (cfg.dbTimeout > 0) {
+      req.setTimeout(cfg.dbTimeout, () => req.destroy(Object.assign(new Error('db timeout'), { code: 'TIMEOUT' })));
+    }
+    req.on('error', reject);
+  });
+}
+
+http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const num = (k, d) => Number(url.searchParams.get(k) ?? d);
+  const reply = (obj, code = 200) => {
+    const body = JSON.stringify(obj);
+    res.writeHead(code, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+    res.end(body);
+  };
+
+  switch (url.pathname) {
+    case '/health':
+      return reply({ status: 'ok', runtime: `node ${process.version}` });
+
+    case '/api/items': {  // 상품 목록: DB 조회를 wait ms 기다린 뒤, 상품 n개를 JSON으로 응답
+      const n = num('n', 20);
+      await sleep(num('wait', 20));
+      const items = Array.from({ length: n }, (_, i) => ({ id: i, name: `item-${i}`, price: (i % 100) + 0.5 }));
+      return reply(items);
+    }
+
+    case '/api/cpu': {    // 계산: CPU를 ms만큼 쓸 때까지 계산 (이 동안 이벤트 루프가 멈춤)
+      const start = process.cpuUsage();
+      let x = 0;
+      for (;;) {
+        for (let i = 0; i < 1000; i++) x += Math.sqrt(x + 1);
+        const u = process.cpuUsage(start);
+        if ((u.user + u.system) / 1000 >= num('ms', 10)) break;
+      }
+      return reply({ cpu: 'done', x: Math.floor(x) % 10 });
+    }
+
+    case '/api/pausy': {  // 10초마다 1초 동안 모든 요청이 멈춤 (GC 멈춤 흉내), 평소엔 5ms
+      const phase = (Date.now() - START) % 10_000;
+      if (phase < 1_000) await sleep(1_000 - phase);
+      await sleep(5);
+      return reply({ pausy: 'done' });
+    }
+
+    case '/api/orders': { // 5편: 주문 조회. 캐시 → 풀 자리 얻기 → DB 조회 (타임아웃) → 캐시에 저장
+      const id = num('id', 1);
+      if (cfg.cacheTtl > 0) {
+        const c = cache.get(id);
+        if (c && c.expiresAt > Date.now()) return reply({ source: 'cache', row: c.row });
+      }
+      const t0 = performance.now();
+      if (!(await acquire())) return reply({ error: 'pool timeout' }, 503);
+      const poolWaitMs = Math.round(performance.now() - t0);
+      try {
+        const row = JSON.parse(await queryDb(id));
+        if (cfg.cacheTtl > 0) cache.set(id, { row, expiresAt: Date.now() + cfg.cacheTtl });
+        return reply({ source: 'db', poolWaitMs, row });
+      } catch (e) {
+        return e.code === 'TIMEOUT' ? reply({ error: 'db timeout' }, 504) : reply({ error: 'db error' }, 502);
+      } finally {
+        release();
+      }
+    }
+
+    default:
+      res.writeHead(404, { 'Content-Length': 0 });
+      return res.end();
+  }
+}).listen(8082, () => console.log(`node perf-lab on :8082 (pool=${cfg.pool}, keepalive=${cfg.keepalive}, dbTimeout=${cfg.dbTimeout}, cacheTtl=${cfg.cacheTtl})`));
+</script>
+<script type="text/plain" id="c-app-py"># perf-lab 샘플 API (Python). 이후 강의에서도 이 서버를 계속 고쳐 가며 씁니다.
+import http.client
+import json
+import os
+import queue
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+START = time.monotonic()
+
+# ---- 5편: 공통 처방 실험용 설정 (환경 변수로 바꿈) ----
+DB = urlparse(os.environ.get("DB_URL") or "http://db:9000")
+POOL_SIZE = int(os.environ.get("POOL_SIZE") or 16)                  # 커넥션 풀 크기
+POOL_TIMEOUT = int(os.environ.get("POOL_TIMEOUT_MS") or 1000) / 1000  # 풀 자리 기다리는 한도
+DB_TIMEOUT = int(os.environ.get("DB_TIMEOUT_MS") or 0) / 1000 or None  # DB 응답 한도, None = 무한
+KEEPALIVE = (os.environ.get("KEEPALIVE") or "1") == "1"            # 연결 재사용 여부
+CACHE_TTL = int(os.environ.get("CACHE_TTL_MS") or 0) / 1000          # 캐시 유지 시간, 0 = 끔
+DB_QUERY_MS = int(os.environ.get("DB_QUERY_MS") or 20)              # 쿼리 하나의 DB 처리 시간
+
+# 진짜 커넥션 풀: 자리 POOL_SIZE개짜리 큐. 연결은 처음 쓸 때 만듦(None = 아직 연결 없음)
+pool = queue.LifoQueue()
+for _ in range(POOL_SIZE):
+    pool.put(None)
+cache, cache_lock = {}, threading.Lock()
+
+
+def query_db(conn, id_):
+    """DB에 쿼리. (결과, 풀에 돌려줄 연결)을 돌려줌"""
+    if conn is None:
+        conn = http.client.HTTPConnection(DB.hostname, DB.port, timeout=DB_TIMEOUT)
+    try:
+        conn.request("GET", f"/query?id={id_}&ms={DB_QUERY_MS}",
+                     headers={} if KEEPALIVE else {"Connection": "close"})
+        row = json.loads(conn.getresponse().read())  # 끝까지 읽어야 연결이 재사용됨
+    except Exception:
+        conn.close()
+        raise
+    if not KEEPALIVE:
+        conn.close()
+        conn = None
+    return row, conn
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"  # 연결 재사용(keep-alive). 기본값 HTTP/1.0은 요청마다 연결을 끊음
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        q = parse_qs(url.query)
+
+        def num(k, d):
+            return int(q.get(k, [d])[0])
+
+        if url.path == "/health":
+            self.reply({"status": "ok", "runtime": f"python {sys.version.split()[0]}"})
+        elif url.path == "/api/items":  # 상품 목록: DB 조회를 wait ms 기다린 뒤, 상품 n개를 JSON으로 응답
+            n = num("n", 20)
+            time.sleep(num("wait", 20) / 1000)
+            self.reply([{"id": i, "name": f"item-{i}", "price": (i % 100) + 0.5} for i in range(n)])
+        elif url.path == "/api/cpu":  # 계산: 이 스레드가 CPU를 ms만큼 쓸 때까지 계산
+            end = time.thread_time() + num("ms", 10) / 1000
+            x = 0.0
+            while time.thread_time() < end:
+                for _ in range(1000):
+                    x += (x + 1) ** 0.5
+            self.reply({"cpu": "done", "x": int(x) % 10})
+        elif url.path == "/api/pausy":  # 10초마다 1초 동안 모든 요청이 멈춤 (GC 멈춤 흉내), 평소엔 5ms
+            phase = (time.monotonic() - START) % 10
+            if phase < 1:
+                time.sleep(1 - phase)
+            time.sleep(0.005)
+            self.reply({"pausy": "done"})
+        elif url.path == "/api/orders":  # 5편: 주문 조회. 캐시 → 풀 자리 얻기 → DB 조회 (타임아웃) → 캐시에 저장
+            id_ = num("id", 1)
+            if CACHE_TTL:
+                with cache_lock:
+                    hit = cache.get(id_)
+                if hit and hit[1] > time.monotonic():
+                    return self.reply({"source": "cache", "row": hit[0]})
+            t0 = time.perf_counter()
+            try:
+                conn = pool.get(timeout=POOL_TIMEOUT)
+            except queue.Empty:
+                return self.reply({"error": "pool timeout"}, 503)
+            wait_ms = round((time.perf_counter() - t0) * 1000)
+            try:
+                row, conn = query_db(conn, id_)
+            except TimeoutError:
+                conn = None
+                return self.reply({"error": "db timeout"}, 504)
+            except (OSError, http.client.HTTPException):
+                conn = None
+                return self.reply({"error": "db error"}, 502)
+            finally:
+                pool.put(conn)
+            if CACHE_TTL:
+                with cache_lock:
+                    cache[id_] = (row, time.monotonic() + CACHE_TTL)
+            self.reply({"source": "db", "poolWaitMs": wait_ms, "row": row})
+        else:
+            self.send_response(404)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+    def reply(self, obj, code=200):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+ThreadingHTTPServer.request_queue_size = 1024  # 몰릴 때 연결이 밀리지 않게 (기본값 5)
+ThreadingHTTPServer.daemon_threads = True
+print(f"python perf-lab on :8083 (pool={POOL_SIZE}, keepalive={KEEPALIVE}, dbTimeout={DB_TIMEOUT}, cacheTtl={CACHE_TTL})", flush=True)
+ThreadingHTTPServer(("0.0.0.0", 8083), Handler).serve_forever()
+</script>
+<script type="text/plain" id="c-k-smoke">// 1단계 연기 테스트(smoke): 사용자 1명으로 30초. "제대로 응답하나?"만 확인합니다.
+import http from 'k6/http';
+import { check, sleep } from 'k6';
+
+const TARGET = __ENV.TARGET || 'http://java:8081';
+
+export const options = {
+  vus: 1,
+  duration: '30s',
+  summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+  thresholds: {
+    http_req_failed: ['rate==0'],            // 실패는 한 건도 없어야 함
+    'http_req_duration{name:items}': ['p(95)<200'],  // 상품 API의 95%는 200ms 안에 (setup의 health 요청은 제외)
+  },
+};
+
+// 테스트 시작 전에 서버가 뜰 때까지 기다림 (최대 60초)
+export function setup() {
+  for (let i = 0; i < 60; i++) {
+    const r = http.get(`${TARGET}/health`, { tags: { name: 'health' } });
+    if (r.status === 200) { console.log(`대상 준비 완료: ${r.body}`); return; }
+    sleep(1);
+  }
+  throw new Error(`${TARGET} 가 60초 안에 응답하지 않습니다`);
+}
+
+export default function () {
+  const res = http.get(`${TARGET}/api/items?n=20&wait=20`, { tags: { name: 'items' } });
+  check(res, {
+    '상태 200': (r) => r.status === 200,
+    '상품 20개': (r) => r.json().length === 20,
+  });
+  sleep(1);   // 실제 사용자처럼 1초 쉼 (think time)
+}
+</script>
+<script type="text/plain" id="c-k-closed">// 닫힌 모델(closed model): 사용자 VUS명이 응답을 받으면 곧바로 다음 요청. 2편 load.py와 같은 방식
+import http from 'k6/http';
+import { check } from 'k6';
+
+const TARGET = __ENV.TARGET || 'http://java:8081';
+const PATH = __ENV.PATH_Q || '/api/items?n=20&wait=20';
+
+export const options = {
+  scenarios: {
+    closed: {
+      executor: 'constant-vus',
+      vus: Number(__ENV.VUS || 20),
+      duration: __ENV.DURATION || '60s',
+    },
+  },
+  summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+};
+
+export default function () {
+  const res = http.get(`${TARGET}${PATH}`);
+  check(res, { '상태 200': (r) => r.status === 200 });
+}
+</script>
+<script type="text/plain" id="c-k-open">// 열린 모델(open model): 응답이 늦든 말든 초당 RATE개씩 일정하게 요청이 도착. 실제 서비스 트래픽에 가까움
+import http from 'k6/http';
+import { check } from 'k6';
+
+const TARGET = __ENV.TARGET || 'http://java:8081';
+const PATH = __ENV.PATH_Q || '/api/items?n=20&wait=20';
+
+export const options = {
+  scenarios: {
+    open: {
+      executor: 'constant-arrival-rate',
+      rate: Number(__ENV.RATE || 200),     // 초당 요청 수
+      timeUnit: '1s',
+      duration: __ENV.DURATION || '60s',
+      preAllocatedVUs: 100,                 // 미리 준비해 둘 가상 사용자
+      maxVUs: 1000,                         // 응답이 늦어지면 여기까지 늘림
+    },
+  },
+  summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],
+};
+
+export default function () {
+  const res = http.get(`${TARGET}${PATH}`);
+  check(res, { '상태 200': (r) => r.status === 200 });
+}
+</script>
+<script type="text/plain" id="c-k-ramp">// 계단식 부하: 초당 요청 수를 단계별로 올리며 '꺾이는 지점'(1편의 하키스틱)을 찾음
+import http from 'k6/http';
+import { check } from 'k6';
+
+const TARGET = __ENV.TARGET || 'http://java:8081';
+const PATH = __ENV.PATH_Q || '/api/cpu?ms=10';
+const STEP = Number(__ENV.STEP || 25);   // 한 단계에 늘릴 초당 요청 수
+
+export const options = {
+  scenarios: {
+    ramp: {
+      executor: 'ramping-arrival-rate',
+      startRate: STEP,
+      timeUnit: '1s',
+      preAllocatedVUs: 50,
+      maxVUs: 1000,
+      // 30초마다 STEP씩 올림: STEP → 2×STEP → … → 8×STEP
+      stages: Array.from({ length: 8 }, (_, i) => [
+        { target: STEP * (i + 1), duration: '5s' },    // 올리고
+        { target: STEP * (i + 1), duration: '25s' },   // 유지
+      ]).flat(),
+    },
+  },
+  summaryTrendStats: ['avg', 'med', 'p(95)', 'p(99)', 'max'],
+};
+
+export default function () {
+  const res = http.get(`${TARGET}${PATH}`, { timeout: '10s' });
+  check(res, { '상태 200': (r) => r.status === 200 });
+}
+</script>
+<script type="text/plain" id="c-gcsum">#!/bin/sh
+# GC 로그(-Xlog:gc)에서 멈춤(Pause) 줄만 골라 횟수·합계·최대·실행 시간 대비 비율을 계산
+# 사용: docker compose logs --no-log-prefix java | sh tools/gc-summary.sh
+awk '
+/Pause/ {
+  ms = $NF; sub(/ms$/, "", ms); ms += 0                 # 줄 끝의 "3.456ms" → 3.456
+  kind = ($0 ~ /Pause Full/) ? "full" : "young"
+  n[kind]++; sum[kind] += ms; if (ms > max[kind]) max[kind] = ms
+  if (match($0, /\[[0-9.]+s\]/)) { t = substr($0, RSTART + 1, RLENGTH - 3) + 0; if (!first) first = t; last = t }
+}
+END {
+  total = sum["young"] + sum["full"]
+  printf "Young 멈춤: %d회, 합계 %.0fms, 최대 %.1fms\n", n["young"], sum["young"], max["young"]
+  printf "Full  멈춤: %d회, 합계 %.0fms, 최대 %.1fms\n", n["full"], sum["full"], max["full"]
+  if (last > first) printf "기록 구간 %.1f초 중 멈춤 비율: %.1f%%\n", last - first, total / ((last - first) * 1000) * 100
+}'
+</script>
+<script type="text/plain" id="c-exp"># 0) 7편 파일로 갱신한 뒤 Java 서버 다시 만들기
+docker compose up -d --force-recreate java
+
+# 실험 1. 살아 있는 데이터 재기 (캐시 60MB를 들고 시작)
+LIVE_MB=60 JAVA_OPTS="-Xmx256m" docker compose up -d --force-recreate java
+docker compose exec java jcmd 1 GC.run                    # Full GC 한 번 (멈춤 발생, 실습에서만)
+docker compose exec java jcmd 1 GC.heap_info
+docker compose exec java jcmd 1 GC.class_histogram | head -8
+
+# 실험 2. 힙을 100MB로 줄여 GC 멈춤 재현 (Serial로 고정해 제작 환경과 같은 조건)
+LIVE_MB=60 JAVA_OPTS="-Xmx100m -XX:+UseSerialGC -Xlog:gc" docker compose up -d --force-recreate java
+docker compose run --rm k6 run -e TARGET=http://java:8081 -e "PATH_Q=/api/items?n=2000&wait=0" -e RATE=200 -e DURATION=40s open.js
+docker compose logs --no-log-prefix java | sh tools/gc-summary.sh
+
+# 실험 3. 해결 네 가지: 아래 설정마다 실험 2의 k6와 gc-summary를 똑같이 실행
+LIVE_MB=60 JAVA_OPTS="-Xmx256m -XX:+UseSerialGC -Xlog:gc" docker compose up -d --force-recreate java   # 3-1 힙 늘리기
+LIVE_MB=60 JAVA_OPTS="-Xmx100m -XX:+UseG1GC -Xlog:gc" docker compose up -d --force-recreate java       # 3-2 GC 바꾸기
+LIVE_MB=20 JAVA_OPTS="-Xmx100m -XX:+UseSerialGC -Xlog:gc" docker compose up -d --force-recreate java   # 3-3 데이터 줄이기
+LIVE_MB=60 JAVA_OPTS="-Xmx256m -XX:+UseG1GC -Xlog:gc" docker compose up -d --force-recreate java       # 3-4 둘 다
+
+# 실험 4. 누수 재현: 초당 5MB씩 쌓기 (다른 터미널에서 jstat로 old 사용률 O 열을 지켜보기)
+LIVE_MB=0 JAVA_OPTS="-Xmx128m -XX:+ExitOnOutOfMemoryError -Xlog:gc" docker compose up -d --force-recreate java
+docker compose exec java jstat -gcutil 1 1000            # 다른 터미널에서
+docker compose run --rm k6 run -e TARGET=http://java:8081 -e "PATH_Q=/api/leak?kb=100" -e RATE=50 -e DURATION=40s open.js
+docker compose logs --no-log-prefix java | grep -E "Pause|Terminating"
+docker compose ps -a java                                  # Exited 상태 확인
+
+# 실험 5. OOM 때 힙 덤프 남기기 (컨테이너는 종료되지만 파일은 꺼낼 수 있음)
+LIVE_MB=80 JAVA_OPTS="-Xmx64m -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/tmp -XX:+ExitOnOutOfMemoryError" docker compose up -d --force-recreate java
+docker compose logs java
+docker cp perf-lab-java-1:/tmp/java_pid1.hprof .          # 내 컴퓨터로 복사 → Eclipse MAT 등으로 열기
+
+# 기본값으로 되돌리기
+docker compose up -d --force-recreate java
+</script>
+<script type="text/plain" id="c-java-svc">  java:
+    image: eclipse-temurin:25-jdk
+    working_dir: /app
+    # 6편: 먼저 컴파일하고 실행 (운영과 같은 방식). JAVA_OPTS로 JVM 옵션을 넘김
+    #      exec 덕분에 java가 1번 프로세스가 되어 'jcmd 1 ...'로 바로 관찰할 수 있음
+    command: ["sh", "-c", "javac -d /tmp/classes App.java && exec java $$JAVA_OPTS -cp /tmp/classes App"]
+    volumes: ["./java:/app"]
+    ports: ["8081:8081"]
+    environment:
+      <<: *app-env
+      JAVA_OPTS: ${JAVA_OPTS:-}             # 예: JAVA_OPTS="-Xint" docker compose up -d --force-recreate java
+      LIVE_MB: ${LIVE_MB:-0}                # 7편: 늘 살아 있는 캐시 데이터 크기(MB)
+    deploy: *limits
+</script>
+<script type="text/plain" id="c-xlog"># 가장 간단히: 멈춤 한 줄씩 표준 출력으로 (docker logs로 봄)
+-Xlog:gc
+
+# 운영 권장: 자세한 GC 정보를 파일로, 20MB씩 5개 돌려 쓰기
+-Xlog:gc*:file=/var/log/app/gc.log:time,uptime,level,tags:filecount=5,filesize=20m
+
+# 확인용: 힙 영역별 변화까지 (분석 도구에 넣을 때)
+-Xlog:gc+heap=debug:file=gc-heap.log:uptime
+</script>
+<script type="text/plain" id="c-prodopts"># 컨테이너에서 돌리는 웹 서비스의 메모리 옵션 출발점 (값은 측정으로 조정, # 뒤는 설명)
+-XX:+UseG1GC                      # GC를 명시 (환경에 따라 바뀌지 않게)
+-XX:MaxRAMPercentage=70           # 힙 = 컨테이너 메모리의 70% (1GB 미만이면 50~60%)
+-XX:InitialRAMPercentage=70       # 시작부터 같은 크기로 (키우는 비용 없앰)
+-XX:+ExitOnOutOfMemoryError       # OOM이면 즉시 종료 → 재시작 정책이 복구
+-XX:+HeapDumpOnOutOfMemoryError   # 죽기 전에 힙 덤프
+-XX:HeapDumpPath=/dumps           # 영구 볼륨 경로
+-Xlog:gc*:file=/logs/gc.log:time,uptime,level,tags:filecount=5,filesize=20m
+
+# 한 줄로 쓰면 (perf-lab의 JAVA_OPTS 등)
+JAVA_OPTS="-XX:+UseG1GC -XX:MaxRAMPercentage=70 -XX:InitialRAMPercentage=70 -XX:+ExitOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError -XX:HeapDumpPath=/dumps -Xlog:gc*:file=/logs/gc.log:time,uptime,level,tags:filecount=5,filesize=20m"
+</script>
+<script type="text/plain" id="c-diff">    // ---- 7편: 메모리 실험용 ----
+    static final int LIVE_MB = Integer.parseInt(env("LIVE_MB", "0"));   // 늘 살아 있는 데이터 크기 (캐시 흉내)
+    static final Map<Integer, String> CATALOG = new HashMap<>();          // 시작할 때 채우고 계속 들고 있음
+    static final List<byte[]> LEAK = new ArrayList<>();                   // /api/leak 이 쌓기만 하는 곳 (누수 흉내)
+
+    // main() 시작 부분: 상품 카탈로그 캐시 흉내. 항목 하나가 약 180바이트라 1MB당 약 5,600개
+        for (int i = 0; i < LIVE_MB * 5_600; i++) {
+            CATALOG.put(i, "product-" + i + "-" + "x".repeat(60));
+        }
+
+    // 누수 흉내. 부를 때마다 kb만큼 쌓기만 함. /api/leak/reset 으로 비움
+        server.createContext("/api/leak", ex -> {
+            if (ex.getRequestURI().getPath().endsWith("/reset")) {
+                synchronized (LEAK) { LEAK.clear(); }
+                reply(ex, "{\"leak\":\"cleared\"}");
+                return;
+            }
+            int kb = param(ex, "kb", 100);
+            long totalKb;
+            synchronized (LEAK) {
+                LEAK.add(new byte[kb * 1024]);
+                totalKb = (long) LEAK.size() * kb;
+            }
+            reply(ex, "{\"leakedKb\":" + totalKb + "}");
+        });
+</script>
+<script>
+(function(){
+'use strict';
+const $ = (s, el=document) => el.querySelector(s);
+const $$ = (s, el=document) => Array.from(el.querySelectorAll(s));
+const cv = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const redrawers = [];
+const onRedraw = (fn) => { redrawers.push(fn); };
+const redrawAll = () => redrawers.forEach(fn => { try { fn(); } catch(e) { console.error(e); } });
+
+function fmtMs(v){
+  if (!isFinite(v)) return '-';
+  if (v >= 10000) return (v/1000).toFixed(1) + 's';
+  if (v >= 1000) return (v/1000).toFixed(2) + 's';
+  if (v >= 100) return Math.round(v) + 'ms';
+  return v.toFixed(1) + 'ms';
+}
+function pct(sorted, p){
+  if (!sorted.length) return NaN;
+  const k = Math.max(0, Math.ceil(p/100*sorted.length) - 1);
+  return sorted[Math.min(k, sorted.length-1)];
+}
+function mean(a){ let s=0; for (const v of a) s+=v; return a.length ? s/a.length : NaN; }
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function expRand(rng, m){ return -Math.log(1 - rng()) * m; }
+
+/* canvas helper */
+$$('canvas.chart').forEach(c => { const h = c.getAttribute('height'); c.dataset.h = h; c.style.height = h + 'px'; });
+function prep(c){
+  const w = c.clientWidth, h = c.clientHeight;
+  if (!w || !h) return null;
+  const dpr = window.devicePixelRatio || 1;
+  const W = Math.round(w*dpr), H = Math.round(h*dpr);
+  if (c.width !== W || c.height !== H){ c.width = W; c.height = H; }
+  const ctx = c.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,w,h);
+  return { ctx, w, h };
+}
+
+/* ---------- theme ---------- */
+const themeBtn = $('#themeBtn');
+function setThemeLabel(){
+  const dark = document.documentElement.dataset.theme === 'dark';
+  themeBtn.textContent = dark ? '☀️ 라이트' : '🌙 다크';
+  themeBtn.setAttribute('aria-label', dark ? '라이트 테마로 전환' : '다크 테마로 전환');
+}
+themeBtn.addEventListener('click', () => {
+  const html = document.documentElement;
+  html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark';
+  setThemeLabel(); redrawAll();
+});
+setThemeLabel();
+
+/* ---------- progress + toc ---------- */
+const progress = $('#progress');
+window.addEventListener('scroll', () => {
+  const h = document.documentElement;
+  const p = h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight);
+  progress.style.width = (p*100).toFixed(1) + '%';
+}, { passive: true });
+const tocLinks = $$('#tocList a');
+const secObs = new IntersectionObserver(entries => {
+  entries.forEach(en => {
+    if (en.isIntersecting){
+      tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id));
+    }
+  });
+}, { rootMargin: '-35% 0px -60% 0px' });
+$$('section.lec').forEach(s => secObs.observe(s));
+
+/* ---------- segmented buttons helper ---------- */
+function seg(container, onChange){
+  const btns = $$('button', container);
+  btns.forEach(b => b.addEventListener('click', () => {
+    btns.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+    onChange(b.dataset.v);
+  }));
+  const cur = btns.find(b => b.getAttribute('aria-pressed') === 'true') || btns[0];
+  return cur.dataset.v;
+}
+
+/* ---------- hero: real GC timeline ---------- */
+(function gcTimeline(){
+  const EV = {"A":[[0.16,18.6,0],[0.2,19.4,0],[0.23,16.7,0],[0.25,17.7,0],[0.27,15.3,0],[0.32,48.8,1],[6.38,44.5,0],[6.55,12.7,0],[6.74,22.2,0],[6.82,13.4,0],[6.88,60.8,1],[7.16,2.5,0],[7.58,2.9,0],[8.01,1.4,0],[8.43,1.6,0],[8.86,1.4,0],[9.29,1.2,0],[9.73,10.6,0],[10.15,1.4,0],[10.58,1.6,0],[11.02,1.6,0],[11.45,1.5,0],[11.87,1.5,0],[12.3,1.5,0],[12.74,2.1,0],[13.16,1.5,0],[13.6,1.5,0],[14.03,0.9,0],[14.46,1.0,0],[14.89,1.0,0],[15.32,1.0,0],[15.75,0.8,0],[16.19,0.9,0],[16.62,1.1,0],[17.05,0.8,0],[17.48,0.9,0],[17.91,0.9,0],[18.34,0.6,0],[18.78,0.9,0],[19.21,0.8,0],[19.64,0.8,0],[20.07,0.8,0],[20.5,1.1,0],[20.93,0.8,0],[21.36,0.7,0],[21.8,3.0,0],[22.24,2.1,0],[22.66,0.7,0],[23.09,0.7,0],[23.52,0.8,0],[23.95,0.9,0],[24.38,0.9,0],[24.82,0.8,0],[25.25,0.8,0],[25.68,0.6,0],[26.11,0.7,0],[26.55,0.7,0],[26.98,0.8,0],[27.41,1.9,0],[27.84,0.9,0],[28.27,0.7,0],[28.7,0.7,0],[29.14,0.7,0],[29.57,0.6,0],[30.0,1.1,0],[30.43,0.9,0],[30.86,0.8,0],[31.29,0.8,0],[31.72,0.7,0],[32.16,0.9,0],[32.59,0.7,0],[33.03,0.8,0],[33.45,0.6,0],[33.88,0.8,0],[34.32,0.7,0],[34.75,0.7,0],[35.18,0.6,0],[35.61,0.7,0],[36.04,0.6,0],[36.48,0.7,0],[36.91,0.6,0],[37.34,0.8,0],[37.77,1.0,0],[38.21,0.7,0],[38.64,0.6,0],[39.07,0.7,0],[39.5,0.7,0],[39.93,0.7,0],[40.36,0.6,0],[40.79,0.8,0],[41.23,0.7,0],[41.66,0.6,0],[42.09,0.6,0],[42.52,0.7,0],[42.96,0.7,0],[43.39,0.6,0],[43.82,0.7,0],[44.25,0.7,0],[44.69,0.7,0],[45.12,0.7,0],[45.55,0.7,0],[45.98,0.6,0]],"B":[[0.13,12.0,0],[0.15,11.7,0],[0.17,10.7,0],[0.19,10.4,0],[0.21,10.1,0],[0.24,37.3,1],[6.19,32.4,0],[6.36,0.0,0],[6.42,62.4,1],[6.55,62.6,1],[6.66,67.7,1],[6.74,53.9,1],[6.84,59.5,1],[6.93,51.4,1],[7.01,53.4,1],[7.1,51.5,1],[7.23,61.9,1],[7.36,51.5,1],[7.53,67.1,1],[7.67,49.6,1],[7.82,51.1,1],[7.97,50.8,1],[8.14,49.8,1],[8.28,56.5,1],[8.43,48.3,1],[8.61,58.9,1],[8.73,51.3,1],[8.89,54.0,1],[9.04,51.2,1],[9.2,55.0,1],[9.34,51.0,1],[9.5,49.8,1],[9.66,58.9,1],[9.8,49.1,1],[9.95,51.6,1],[10.13,76.3,1],[10.26,49.6,1],[10.41,50.3,1],[10.55,48.1,1],[10.71,51.4,1],[10.86,49.9,1],[11.02,51.6,1],[11.17,50.5,1],[11.32,51.5,1],[11.48,56.3,1],[11.63,54.5,1],[11.78,51.5,1],[11.94,53.7,1],[12.11,67.2,1],[12.24,54.6,1],[12.39,51.8,1],[12.54,52.0,1],[12.69,52.1,1],[12.84,50.8,1],[13.0,51.4,1],[13.15,50.5,1],[13.3,51.5,1],[13.46,54.8,1],[13.61,52.7,1],[13.76,50.2,1],[13.91,52.2,1],[14.07,50.4,1],[14.22,51.2,1],[14.37,49.5,1],[14.52,51.8,1],[14.68,55.8,1],[14.83,50.1,1],[14.98,50.7,1],[15.14,57.7,1],[15.29,48.1,1],[15.44,49.4,1],[15.59,50.8,1],[15.74,48.4,1],[15.9,51.3,1],[16.06,62.8,1],[16.2,53.7,1],[16.36,52.9,1],[16.52,64.0,1],[16.66,52.1,1],[16.82,61.9,1],[16.98,62.9,1],[17.12,56.3,1],[17.27,60.6,1],[17.42,52.4,1],[17.57,56.9,1],[17.73,57.0,1],[17.88,60.0,1],[18.03,57.3,1],[18.2,68.6,1],[18.34,53.5,1],[18.49,55.1,1],[18.65,60.9,1],[18.79,55.8,1],[18.95,58.1,1],[19.1,59.7,1],[19.25,52.0,1],[19.4,51.4,1],[19.55,50.5,1],[19.7,50.8,1],[19.86,50.6,1],[20.01,50.4,1],[20.16,49.5,1],[20.33,66.6,1],[20.46,51.5,1],[20.62,56.1,1],[20.78,50.9,1],[20.93,58.3,1],[21.08,56.1,1],[21.23,49.2,1],[21.38,49.4,1],[21.54,58.7,1],[21.68,49.6,1],[21.84,50.2,1],[21.99,51.5,1],[22.15,56.6,1],[22.32,72.8,1],[22.45,51.5,1],[22.6,52.2,1],[22.77,51.2,1],[22.9,51.8,1],[23.06,52.3,1],[23.21,51.9,1],[23.37,62.7,1],[23.52,53.6,1],[23.67,49.9,1],[23.82,50.6,1],[24.03,113.8,1],[24.12,51.7,1],[24.28,51.7,1],[24.43,49.2,1],[24.58,49.1,1],[24.74,49.9,1],[24.89,49.6,1],[25.04,49.0,1],[25.19,51.3,1],[25.35,50.8,1],[25.5,51.4,1],[25.66,53.8,1],[25.8,50.6,1],[25.96,49.6,1],[26.11,52.1,1],[26.26,51.2,1],[26.41,48.8,1],[26.57,50.8,1],[26.72,49.2,1],[26.87,51.7,1],[27.02,49.7,1],[27.18,49.7,1],[27.33,52.9,1],[27.49,54.8,1],[27.64,50.4,1],[27.79,51.0,1],[27.94,50.0,1],[28.1,54.6,1],[28.25,55.8,1],[28.41,59.7,1],[28.55,50.0,1],[28.7,50.2,1],[28.86,52.9,1],[29.01,51.9,1],[29.16,47.9,1],[29.31,48.7,1],[29.47,51.1,1],[29.62,52.0,1],[29.78,53.6,1],[29.93,51.5,1],[30.09,63.3,1],[30.23,48.7,1],[30.39,49.5,1],[30.54,52.7,1],[30.71,60.6,1],[30.85,51.1,1],[31.0,49.7,1],[31.16,55.2,1],[31.32,56.6,1],[31.46,47.9,1],[31.62,52.1,1],[31.77,49.8,1],[31.93,51.1,1],[32.08,51.6,1],[32.24,52.4,1],[32.39,50.7,1],[32.54,51.7,1],[32.7,53.8,1],[32.86,51.2,1],[33.01,50.5,1],[33.17,54.3,1],[33.32,53.5,1],[33.47,51.2,1],[33.65,52.1,1],[33.79,69.2,1],[33.93,50.2,1],[34.08,51.0,1],[34.24,55.6,1],[34.39,52.3,1],[34.54,52.0,1],[34.7,50.8,1],[34.85,51.4,1],[35.01,59.1,1],[35.16,51.0,1],[35.31,50.4,1],[35.47,52.3,1],[35.62,52.5,1],[35.77,51.2,1],[35.94,67.2,1],[36.08,51.2,1],[36.24,58.3,1],[36.39,47.0,1],[36.55,53.1,1],[36.7,56.2,1],[36.85,51.7,1],[37.01,54.3,1],[37.17,62.4,1],[37.31,51.3,1],[37.47,49.6,1],[37.62,48.5,1],[37.77,52.5,1],[37.93,54.2,1],[38.09,48.3,1],[38.24,49.4,1],[38.39,50.6,1],[38.54,52.6,1],[38.7,49.5,1],[38.85,51.7,1],[39.01,51.1,1],[39.16,51.8,1],[39.31,52.6,1],[39.47,51.3,1],[39.62,52.2,1],[39.77,52.9,1],[39.93,49.5,1],[40.09,57.5,1],[40.24,49.0,1],[40.39,49.5,1],[40.55,55.0,1],[40.7,49.0,1],[40.85,49.0,1],[41.01,48.4,1],[41.16,51.4,1],[41.31,52.6,1],[41.47,50.0,1],[41.62,49.0,1],[41.78,49.9,1],[41.93,49.3,1],[42.09,55.4,1],[42.24,52.5,1],[42.4,54.7,1],[42.55,52.9,1],[42.7,54.2,1],[42.85,51.2,1],[43.01,50.7,1],[43.18,57.7,1],[43.31,51.4,1],[43.47,51.9,1],[43.62,51.4,1],[43.78,49.5,1],[43.96,74.7,1],[44.09,53.2,1],[44.24,50.9,1],[44.39,52.7,1],[44.55,52.9,1],[44.74,87.2,1],[44.85,49.4,1],[45.01,49.5,1],[45.17,56.2,1],[45.33,58.1,1],[45.47,57.7,1],[45.63,55.4,1],[45.78,52.7,1],[45.94,59.1,1],[46.08,51.3,1]],"C":[[0.1,2.5,0],[0.12,2.1,0],[0.13,1.7,0],[0.14,3.4,0],[0.16,3.6,0],[0.17,5.1,0],[0.19,6.1,0],[0.21,9.3,0],[0.23,7.8,0],[0.26,9.1,0],[0.28,9.8,0],[0.3,6.2,0],[0.3,0.4,0],[0.37,0.1,0],[6.12,7.6,0],[6.18,4.0,0],[6.25,2.9,0],[6.29,4.0,0],[6.33,3.3,0],[6.36,2.9,0],[6.39,1.2,0],[6.4,3.6,0],[6.41,1.0,0],[6.44,2.8,0],[6.46,1.5,0],[6.47,1.4,0],[6.5,0.7,0],[6.52,0.7,0],[6.6,78.0,1],[6.63,1.2,0],[6.65,1.2,0],[6.69,2.3,0],[6.77,0.8,0],[6.78,4.3,0],[6.85,0.7,0],[6.86,0.1,0],[6.93,0.8,0],[7.02,0.8,0],[7.12,1.0,0],[7.19,1.3,0],[7.22,0.1,0],[7.22,0.8,0],[7.33,0.8,0],[7.45,0.8,0],[7.51,1.5,0],[7.54,0.1,0],[7.55,0.6,0],[7.67,1.1,0],[7.78,0.9,0],[7.84,1.7,0],[7.88,0.1,0],[7.89,0.9,0],[8.01,0.7,0],[8.12,0.9,0],[8.19,1.7,0],[8.23,0.1,0],[8.23,0.8,0],[8.34,0.9,0],[8.46,0.8,0],[8.52,1.7,0],[8.55,0.1,0],[8.57,0.9,0],[8.69,0.9,0],[8.79,0.8,0],[8.86,1.9,0],[8.89,0.1,0],[8.91,0.8,0],[9.02,1.0,0],[9.13,0.8,0],[9.19,1.9,0],[9.23,0.1,0],[9.25,0.8,0],[9.36,0.9,0],[9.47,0.8,0],[9.52,1.9,0],[9.55,0.1,0],[9.59,0.6,0],[9.7,0.8,0],[9.81,0.8,0],[9.88,2.1,0],[9.91,0.1,0],[9.92,4.7,0],[10.04,0.9,0],[10.15,3.3,0],[10.21,1.8,0],[10.24,0.1,0],[10.26,0.7,0],[10.37,1.3,0],[10.48,0.8,0],[10.54,2.0,0],[10.57,0.1,0],[10.59,0.6,0],[10.71,0.9,0],[10.76,1.8,0],[10.8,0.1,0],[10.82,0.7,0],[10.93,0.9,0],[11.0,2.7,0],[11.07,1.1,0],[11.08,0.0,0],[11.16,0.9,0],[11.27,1.0,0],[11.32,2.0,0],[11.35,0.1,0],[11.38,0.8,0],[11.49,0.9,0],[11.55,2.0,0],[11.58,0.1,0],[11.61,1.7,0],[11.71,1.0,0],[11.77,1.8,0],[11.81,0.1,0],[11.83,0.7,0],[11.94,0.9,0],[12.0,1.8,0],[12.03,0.1,0],[12.05,0.8,0],[12.17,0.8,0],[12.23,2.1,0],[12.28,0.8,0],[12.29,0.1,0],[12.39,0.8,0],[12.51,0.9,0],[12.56,2.1,0],[12.59,0.1,0],[12.62,0.9,0],[12.73,0.8,0],[12.79,2.6,0],[12.84,0.1,0],[12.85,0.6,0],[12.96,0.8,0],[13.01,2.1,0],[13.04,0.1,0],[13.07,0.8,0],[13.18,0.7,0],[13.28,7.2,0],[13.3,0.8,0],[13.34,0.1,0],[13.41,0.7,0],[13.52,0.8,0],[13.59,2.0,0],[13.62,0.3,0],[13.63,0.7,0],[13.74,0.7,0],[13.8,1.8,0],[13.83,0.1,0],[13.85,0.6,0],[13.97,0.7,0],[14.02,2.2,0],[14.05,0.1,0],[14.08,0.8,0],[14.19,0.8,0],[14.25,1.8,0],[14.28,0.1,0],[14.31,2.9,0],[14.42,0.7,0],[14.47,2.1,0],[14.5,0.1,0],[14.53,0.6,0],[14.64,0.9,0],[14.71,1.8,0],[14.76,0.8,0],[14.76,0.1,0],[14.87,0.6,0],[14.98,0.9,0],[15.05,1.9,0],[15.08,0.1,0],[15.1,0.7,0],[15.2,0.9,0],[15.26,1.8,0],[15.3,0.1,0],[15.32,0.7,0],[15.43,0.8,0],[15.51,2.3,0],[15.54,0.1,0],[15.54,0.8,0],[15.66,0.8,0],[15.72,2.0,0],[15.76,0.1,0],[15.77,0.9,0],[15.89,1.1,0],[15.95,2.0,0],[15.98,0.1,0],[15.99,0.7,0],[16.11,0.7,0],[16.16,2.1,0],[16.19,0.1,0],[16.22,0.8,0],[16.34,0.7,0],[16.39,1.7,0],[16.43,0.1,0],[16.45,0.6,0],[16.56,0.8,0],[16.61,2.1,0],[16.64,0.1,0],[16.67,0.6,0],[16.78,0.8,0],[16.84,1.7,0],[16.86,0.1,0],[16.89,0.7,0],[17.01,0.8,0],[17.08,2.2,0],[17.11,0.1,0],[17.12,0.8,0],[17.23,0.7,0],[17.29,1.8,0],[17.32,0.1,0],[17.34,0.7,0],[17.46,0.7,0],[17.51,2.1,0],[17.55,0.1,0],[17.57,0.7,0],[17.68,0.8,0],[17.74,2.1,0],[17.77,0.1,0],[17.8,0.8,0],[17.91,0.8,0],[17.97,1.9,0],[18.02,0.1,0],[18.02,0.9,0],[18.14,1.0,0],[18.2,2.0,0],[18.23,0.1,0],[18.25,0.7,0],[18.36,0.6,0],[18.42,1.9,0],[18.45,0.1,0],[18.48,0.7,0],[18.58,0.7,0],[18.64,2.0,0],[18.67,0.1,0],[18.7,0.7,0],[18.81,0.8,0],[18.87,1.7,0],[18.9,0.1,0],[18.92,0.8,0],[19.04,0.8,0],[19.09,1.9,0],[19.13,0.1,0],[19.15,0.7,0],[19.26,0.9,0],[19.31,1.8,0],[19.35,0.1,0],[19.37,0.7,0],[19.48,0.7,0],[19.54,1.8,0],[19.57,0.1,0],[19.6,0.6,0],[19.71,0.7,0],[19.76,1.7,0],[19.8,0.1,0],[19.82,0.7,0],[19.93,1.0,0],[19.99,1.7,0],[20.02,0.1,0],[20.05,0.6,0],[20.16,0.8,0],[20.21,1.9,0],[20.24,0.1,0],[20.27,0.7,0],[20.39,0.8,0],[20.46,3.3,0],[20.49,0.1,0],[20.5,0.7,0],[20.61,0.7,0],[20.66,2.1,0],[20.69,0.1,0],[20.73,0.7,0],[20.84,0.9,0],[20.89,1.8,0],[20.92,0.1,0],[20.95,0.8,0],[21.06,0.8,0],[21.13,2.2,0],[21.16,0.1,0],[21.17,0.7,0],[21.29,0.7,0],[21.34,1.7,0],[21.37,0.1,0],[21.4,0.8,0],[21.51,0.8,0],[21.56,2.1,0],[21.59,0.1,0],[21.62,0.7,0],[21.74,0.8,0],[21.79,2.2,0],[21.82,0.1,0],[21.85,0.6,0],[21.96,0.6,0],[22.02,2.0,0],[22.05,0.1,0],[22.07,0.8,0],[22.19,0.8,0],[22.24,1.9,0],[22.27,0.1,0],[22.3,0.7,0],[22.41,0.8,0],[22.48,1.8,0],[22.5,0.1,0],[22.53,0.7,0],[22.64,0.7,0],[22.7,1.9,0],[22.76,3.2,0],[22.77,0.1,0],[22.86,0.6,0],[22.98,0.7,0],[23.03,1.9,0],[23.06,0.1,0],[23.1,1.6,0],[23.2,0.7,0],[23.26,1.7,0],[23.29,0.1,0],[23.32,0.8,0],[23.43,0.8,0],[23.48,1.8,0],[23.51,0.1,0],[23.54,0.7,0],[23.66,0.9,0],[23.71,4.7,0],[23.77,1.0,0],[23.78,0.1,0],[23.88,0.6,0],[23.99,0.8,0],[24.05,2.1,0],[24.08,0.1,0],[24.11,0.8,0],[24.22,0.8,0],[24.27,2.1,0],[24.3,0.1,0],[24.34,0.6,0],[24.45,0.8,0],[24.5,1.7,0],[24.52,0.1,0],[24.55,0.7,0],[24.67,0.8,0],[24.72,1.7,0],[24.75,0.1,0],[24.78,0.8,0],[24.89,0.7,0],[25.0,1.9,0],[25.01,0.6,0],[25.03,0.1,0],[25.12,0.6,0],[25.23,0.8,0],[25.32,1.7,0],[25.34,0.7,0],[25.35,0.0,0],[25.45,0.7,0],[25.57,0.8,0],[25.66,1.8,0],[25.68,0.8,0],[25.69,0.1,0],[25.79,0.5,0],[25.91,0.8,0],[25.96,1.8,0],[25.99,0.1,0],[26.02,0.6,0],[26.13,0.8,0],[26.18,1.7,0],[26.22,0.2,0],[26.24,0.8,0],[26.36,0.9,0],[26.41,1.7,0],[26.44,0.1,0],[26.47,0.8,0],[26.58,0.9,0],[26.63,2.0,0],[26.66,0.1,0],[26.69,0.6,0],[26.81,0.9,0],[26.86,1.8,0],[26.89,0.1,0],[26.92,0.7,0],[27.03,0.9,0],[27.09,1.9,0],[27.12,0.1,0],[27.14,0.7,0],[27.26,0.8,0],[27.31,1.6,0],[27.34,0.1,0],[27.37,0.9,0],[27.48,0.7,0],[27.54,1.8,0],[27.57,0.1,0],[27.59,0.8,0],[27.71,0.8,0],[27.82,2.9,0],[27.85,1.9,0],[27.88,0.1,0],[27.93,0.7,0],[28.07,0.8,0],[28.12,2.3,0],[28.15,0.1,0],[28.16,3.2,0],[28.27,0.8,0],[28.33,1.9,0],[28.36,0.1,0],[28.39,0.8,0],[28.5,0.8,0],[28.55,1.9,0],[28.59,0.1,0],[28.61,0.8,0],[28.73,0.6,0],[28.78,1.7,0],[28.8,0.2,0],[28.84,0.8,0],[28.95,0.6,0],[29.0,1.6,0],[29.03,0.1,0],[29.06,0.8,0],[29.18,0.9,0],[29.24,1.6,0],[29.26,0.1,0],[29.29,0.7,0],[29.4,0.8,0],[29.45,1.9,0],[29.48,0.1,0],[29.51,0.7,0],[29.62,0.8,0],[29.68,1.9,0],[29.7,0.1,0],[29.74,0.6,0],[29.85,0.8,0],[29.9,1.9,0],[29.93,0.1,0],[29.97,0.8,0],[30.08,0.8,0],[30.13,1.9,0],[30.16,0.1,0],[30.19,0.7,0],[30.3,0.7,0],[30.36,2.0,0],[30.39,0.1,0],[30.41,1.0,0],[30.53,0.8,0],[30.58,1.8,0],[30.62,0.1,0],[30.64,0.7,0],[30.75,0.8,0],[30.81,2.1,0],[30.84,0.1,0],[30.86,0.7,0],[30.98,0.8,0],[31.04,1.7,0],[31.07,0.1,0],[31.09,0.8,0],[31.2,0.9,0],[31.27,1.8,0],[31.3,0.1,0],[31.31,0.8,0],[31.43,0.8,0],[31.48,1.8,0],[31.51,0.1,0],[31.54,0.6,0],[31.66,0.9,0],[31.72,1.7,0],[31.75,0.1,0],[31.77,0.8,0],[31.88,0.7,0],[31.94,1.9,0],[31.98,0.1,0],[31.99,0.7,0],[32.1,0.8,0],[32.16,2.0,0],[32.19,0.1,0],[32.22,0.8,0],[32.33,0.8,0],[32.38,2.1,0],[32.42,0.1,0],[32.44,0.7,0],[32.55,0.9,0],[32.61,1.8,0],[32.64,0.1,0],[32.66,0.8,0],[32.78,0.9,0],[32.83,1.8,0],[32.86,0.1,0],[32.89,0.7,0],[33.01,0.8,0],[33.07,1.8,0],[33.09,0.1,0],[33.12,0.8,0],[33.23,0.8,0],[33.33,3.0,0],[33.35,0.7,0],[33.38,0.1,0],[33.45,0.8,0],[33.57,0.8,0],[33.67,1.9,0],[33.68,0.7,0],[33.7,0.1,0],[33.79,0.7,0],[33.91,0.7,0],[33.96,1.7,0],[33.98,0.2,0],[34.02,0.6,0],[34.13,2.0,0],[34.19,1.8,0],[34.25,1.0,0],[34.26,0.6,0],[34.35,0.9,0],[34.47,5.4,0],[34.47,0.8,0],[34.52,0.2,0],[34.58,0.7,0],[34.69,0.7,0],[34.75,1.7,0],[34.77,0.1,0],[34.8,0.8,0],[34.92,0.7,0],[34.97,1.8,0],[34.99,0.1,0],[35.03,0.8,0],[35.14,0.7,0],[35.2,1.9,0],[35.23,0.1,0],[35.26,0.8,0],[35.37,0.8,0],[35.44,2.0,0],[35.46,0.1,0],[35.48,0.7,0],[35.59,0.8,0],[35.65,1.8,0],[35.68,0.1,0],[35.71,0.7,0],[35.82,0.6,0],[35.87,1.9,0],[35.9,0.1,0],[35.94,0.7,0],[36.05,0.9,0],[36.1,1.7,0],[36.12,0.0,0],[36.16,0.7,0],[36.27,0.9,0],[36.32,1.7,0],[36.35,0.1,0],[36.38,0.7,0],[36.5,0.8,0],[36.57,1.8,0],[36.6,0.1,0],[36.61,0.7,0],[36.73,1.0,0],[36.78,2.0,0],[36.81,0.1,0],[36.84,0.8,0],[36.95,0.6,0],[37.0,1.7,0],[37.03,0.1,0],[37.06,0.8,0],[37.17,0.7,0],[37.24,1.6,0],[37.26,0.1,0],[37.28,0.8,0],[37.4,0.8,0],[37.46,1.8,0],[37.49,0.1,0],[37.51,0.8,0],[37.62,1.0,0],[37.68,1.8,0],[37.71,0.1,0],[37.74,0.6,0],[37.85,0.8,0],[37.9,1.9,0],[37.93,0.1,0],[37.96,0.8,0],[38.07,0.9,0],[38.13,1.9,0],[38.16,0.1,0],[38.19,0.7,0],[38.3,0.9,0],[38.36,2.0,0],[38.39,0.1,0],[38.41,0.8,0],[38.52,0.9,0],[38.58,2.0,0],[38.61,0.1,0],[38.64,0.8,0],[38.76,0.8,0],[38.81,1.9,0],[38.84,0.1,0],[38.86,0.9,0],[38.98,0.8,0],[39.03,2.2,0],[39.07,0.1,0],[39.09,0.8,0],[39.2,0.8,0],[39.26,1.7,0],[39.28,0.1,0],[39.32,0.6,0],[39.43,0.7,0],[39.48,1.7,0],[39.51,0.1,0],[39.55,0.7,0],[39.65,0.9,0],[39.72,4.0,0],[39.74,0.1,0],[39.77,0.8,0],[39.88,0.8,0],[39.94,2.0,0],[39.97,0.1,0],[39.99,0.6,0],[40.1,0.8,0],[40.16,1.9,0],[40.18,0.1,0],[40.22,0.9,0],[40.33,0.8,0],[40.39,1.9,0],[40.42,0.2,0],[40.45,0.8,0],[40.56,0.7,0],[40.61,1.7,0],[40.64,0.1,0],[40.67,0.8,0],[40.78,1.1,0],[40.84,1.7,0],[40.87,0.1,0],[40.9,0.8,0],[41.01,0.6,0],[41.06,1.7,0],[41.1,0.1,0],[41.12,0.8,0],[41.23,0.9,0],[41.29,1.8,0],[41.32,0.1,0],[41.35,0.7,0],[41.46,0.7,0],[41.52,2.0,0],[41.56,0.1,0],[41.58,0.7,0],[41.68,0.8,0],[41.74,1.9,0],[41.77,0.1,0],[41.8,0.7,0],[41.91,0.8,0],[41.97,1.7,0],[42.0,0.1,0],[42.02,0.8,0],[42.14,0.8,0],[42.2,1.6,0],[42.23,0.1,0],[42.25,0.7,0],[42.37,0.6,0],[42.42,1.6,0],[42.45,0.1,0],[42.48,0.8,0],[42.59,0.7,0],[42.64,2.5,0],[42.67,0.1,0],[42.7,0.7,0],[42.81,0.9,0],[42.86,1.9,0],[42.89,0.1,0],[42.93,0.8,0],[43.04,0.9,0],[43.09,2.1,0],[43.12,0.1,0],[43.15,0.8,0],[43.27,0.8,0],[43.32,1.9,0],[43.34,0.1,0],[43.38,0.8,0],[43.49,0.8,0],[43.55,1.7,0],[43.58,0.1,0],[43.6,0.7,0],[43.72,0.8,0],[43.78,1.7,0],[43.8,0.2,0],[43.83,0.8,0],[43.95,0.8,0],[43.99,1.9,0],[44.02,0.1,0],[44.05,0.8,0],[44.17,0.8,0],[44.22,1.7,0],[44.25,0.1,0],[44.28,0.8,0],[44.4,0.9,0],[44.45,2.0,0],[44.51,0.1,0],[44.51,0.7,0],[44.62,0.8,0],[44.67,2.1,0],[44.7,0.1,0],[44.73,0.7,0],[44.84,0.8,0],[44.9,1.7,0],[44.92,0.1,0],[44.96,0.7,0],[45.07,1.0,0],[45.12,1.8,0],[45.15,0.1,0],[45.18,0.7,0],[45.29,0.8,0],[45.34,1.9,0],[45.37,0.1,0],[45.41,0.6,0],[45.52,0.7,0],[45.57,1.6,0],[45.6,0.1,0],[45.63,0.8,0],[45.75,0.8,0],[45.8,1.9,0],[45.83,0.1,0],[45.86,0.7,0],[45.97,0.7,0],[46.04,1.7,0],[46.1,0.1,0]],"D":[[0.09,2.4,0],[0.1,2.2,0],[0.11,1.9,0],[0.12,3.4,0],[0.15,4.8,0],[0.16,5.3,0],[0.18,7.4,0],[0.21,14.2,0],[0.24,11.2,0],[0.26,12.3,0],[6.18,16.9,0],[6.31,14.6,0],[6.45,9.4,0],[6.72,5.3,0],[7.06,3.6,0],[7.13,2.8,0],[7.16,0.1,0],[7.49,0.9,0],[8.01,1.0,0],[8.59,1.1,0],[8.67,4.4,0],[8.71,0.2,0],[9.2,1.0,0],[9.84,0.9,0],[10.5,1.2,0],[10.57,2.2,0],[10.6,0.1,0],[11.17,1.9,0],[11.83,2.2,0],[12.53,1.2,0],[13.2,3.3,0],[13.29,2.0,0],[13.33,0.1,0],[13.88,1.0,0],[14.56,2.2,0],[15.25,1.1,0],[15.31,3.0,0],[15.34,0.1,0],[15.94,1.0,0],[16.64,1.6,0],[17.33,0.9,0],[17.39,2.2,0],[17.41,0.1,0],[18.02,1.2,0],[18.71,1.4,0],[19.4,1.1,0],[19.48,2.6,0],[19.52,0.1,0],[20.09,1.0,0],[20.77,1.6,0],[21.46,1.1,0],[21.51,2.1,0],[21.54,0.1,0],[22.15,0.9,0],[22.84,1.6,0],[23.53,1.0,0],[23.59,1.9,0],[23.61,0.1,0],[24.22,0.9,0],[24.91,1.6,0],[25.61,1.1,0],[25.66,2.0,0],[25.69,0.1,0],[26.3,0.7,0],[26.99,3.1,0],[27.69,1.0,0],[27.75,1.9,0],[27.78,0.1,0],[28.38,1.0,0],[29.08,1.6,0],[29.78,0.8,0],[29.84,2.0,0],[29.87,0.1,0],[30.48,0.9,0],[31.17,1.5,0],[31.87,1.1,0],[31.93,1.8,0],[31.97,0.1,0],[32.57,0.9,0],[33.27,3.6,0],[33.97,1.0,0],[34.02,3.0,0],[34.05,0.1,0],[34.66,0.9,0],[35.36,1.3,0],[36.06,0.9,0],[36.14,2.1,0],[36.17,0.1,0],[36.76,0.9,0],[37.46,1.3,0],[38.15,1.0,0],[38.2,1.8,0],[38.23,0.1,0],[38.85,0.8,0],[39.55,1.5,0],[40.26,0.8,0],[40.32,2.2,0],[40.34,0.0,0],[40.96,0.9,0],[41.67,1.1,0],[41.72,2.1,0],[41.74,0.0,0],[42.38,0.9,0],[43.08,1.0,0],[43.13,1.9,0],[43.15,0.0,0],[43.79,1.0,0],[44.49,0.9,0],[44.54,1.8,0],[44.57,0.1,0],[45.19,0.8,0],[45.88,1.0,0],[45.93,1.9,0],[45.96,0.1,0]],"E":[[0.15,21.2,0],[0.26,20.3,0],[6.24,7.1,0],[6.31,6.5,0],[6.4,9.8,0],[6.43,3.0,0],[6.46,25.0,1],[6.57,3.4,0],[6.75,1.2,0],[6.93,0.7,0],[7.12,0.7,0],[7.3,0.7,0],[7.49,0.6,0],[7.67,0.7,0],[7.86,0.7,0],[8.04,0.6,0],[8.23,0.8,0],[8.41,0.5,0],[8.6,0.7,0],[8.78,0.8,0],[8.97,0.6,0],[9.15,0.9,0],[9.34,0.7,0],[9.52,0.7,0],[9.7,0.7,0],[9.89,0.7,0],[10.07,0.6,0],[10.26,0.7,0],[10.44,0.7,0],[10.62,0.7,0],[10.81,0.7,0],[11.0,0.7,0],[11.18,0.8,0],[11.36,0.7,0],[11.54,0.7,0],[11.73,0.7,0],[11.91,0.6,0],[12.1,0.6,0],[12.28,0.9,0],[12.47,0.7,0],[12.65,0.7,0],[12.84,0.7,0],[13.02,1.0,0],[13.21,0.9,0],[13.39,0.7,0],[13.58,0.6,0],[13.76,0.7,0],[13.95,0.8,0],[14.13,0.6,0],[14.32,0.5,0],[14.5,0.6,0],[14.69,0.6,0],[14.87,0.6,0],[15.06,0.5,0],[15.24,0.6,0],[15.43,0.5,0],[15.61,0.5,0],[15.8,0.7,0],[15.98,0.9,0],[16.17,0.7,0],[16.35,0.5,0],[16.54,0.6,0],[16.72,0.5,0],[16.91,0.6,0],[17.09,0.5,0],[17.28,0.6,0],[17.46,0.6,0],[17.65,0.7,0],[17.83,0.7,0],[18.02,0.7,0],[18.2,0.7,0],[18.39,0.7,0],[18.57,0.6,0],[18.76,0.6,0],[18.94,0.6,0],[19.13,0.6,0],[19.31,0.5,0],[19.5,0.6,0],[19.68,0.7,0],[19.87,0.6,0],[20.05,0.7,0],[20.24,0.6,0],[20.42,0.5,0],[20.61,0.6,0],[20.79,0.6,0],[20.98,0.6,0],[21.16,0.6,0],[21.35,0.6,0],[21.53,0.6,0],[21.72,0.6,0],[21.9,0.6,0],[22.09,0.5,0],[22.27,0.7,0],[22.46,0.5,0],[22.64,0.5,0],[22.83,0.4,0],[23.01,0.5,0],[23.2,0.5,0],[23.38,0.7,0],[23.57,0.6,0],[23.75,0.6,0],[23.94,0.9,0],[24.12,0.5,0],[24.31,0.5,0],[24.49,0.7,0],[24.68,0.6,0],[24.86,0.6,0],[25.05,0.7,0],[25.23,0.6,0],[25.42,0.5,0],[25.6,0.5,0],[25.79,0.6,0],[25.97,0.6,0],[26.16,0.6,0],[26.34,0.6,0],[26.53,2.7,0],[26.71,0.5,0],[26.9,0.7,0],[27.08,0.6,0],[27.27,0.6,0],[27.45,0.6,0],[27.64,0.6,0],[27.82,0.6,0],[28.01,0.7,0],[28.19,0.6,0],[28.38,0.4,0],[28.56,0.6,0],[28.75,0.5,0],[28.93,0.8,0],[29.12,0.6,0],[29.3,0.5,0],[29.49,0.5,0],[29.67,0.6,0],[29.86,0.6,0],[30.04,0.6,0],[30.23,0.5,0],[30.41,0.6,0],[30.6,0.6,0],[30.78,0.6,0],[30.97,0.6,0],[31.15,0.4,0],[31.34,0.5,0],[31.52,0.5,0],[31.71,0.7,0],[31.89,0.6,0],[32.08,0.5,0],[32.26,0.6,0],[32.45,0.6,0],[32.63,0.8,0],[32.82,0.6,0],[33.0,0.6,0],[33.19,0.6,0],[33.37,0.5,0],[33.56,0.6,0],[33.74,0.5,0],[33.93,0.6,0],[34.11,0.6,0],[34.3,0.5,0],[34.48,0.7,0],[34.67,0.4,0],[34.85,0.5,0],[35.04,0.6,0],[35.22,0.6,0],[35.41,0.6,0],[35.59,0.6,0],[35.78,0.6,0],[35.96,0.4,0],[36.15,0.6,0],[36.33,0.9,0],[36.52,0.6,0],[36.7,0.5,0],[36.89,0.6,0],[37.07,0.6,0],[37.26,0.6,0],[37.44,0.6,0],[37.63,2.7,0],[37.81,0.5,0],[38.0,0.5,0],[38.18,0.5,0],[38.37,0.6,0],[38.55,0.6,0],[38.74,0.6,0],[38.92,0.6,0],[39.11,0.5,0],[39.29,0.5,0],[39.48,0.5,0],[39.66,0.6,0],[39.85,0.6,0],[40.03,0.7,0],[40.22,0.5,0],[40.4,0.6,0],[40.59,0.6,0],[40.77,0.5,0],[40.96,0.6,0],[41.14,0.7,0],[41.33,0.5,0],[41.51,0.6,0],[41.7,0.5,0],[41.88,0.6,0],[42.07,0.6,0],[42.25,0.5,0],[42.44,0.6,0],[42.62,0.6,0],[42.81,0.5,0],[42.99,0.4,0],[43.18,0.5,0],[43.36,0.5,0],[43.55,0.5,0],[43.74,1.3,0],[43.92,0.4,0],[44.1,0.6,0],[44.29,0.6,0],[44.47,0.6,0],[44.66,0.7,0],[44.84,0.5,0],[45.03,0.6,0],[45.21,0.5,0],[45.4,0.7,0],[45.58,0.6,0],[45.77,0.6,0],[45.95,0.5,0]]};
+  const K6 = { A: [3.0, 207.4], B: [57.0, 190.7], C: [4.96, 54.6], D: [3.05, 11.0], E: [1.67, 8.84] };
+  const NOTE = {
+    A: '힙이 살아 있는 데이터의 약 4.3배라 멈춤은 드문드문합니다(0.8%). 다만 Serial GC는 old가 큰 상태에서 Young GC 한 번이 최대 45ms, Full GC가 61ms까지 걸려 p99가 높게 나왔습니다.',
+    B: '힙이 데이터의 약 1.7배뿐이라 old가 찰 때마다 Full GC(빨강)가 쉬지 않고 돕니다. 264번, 합계 14초. <b>시간의 31%를 멈춰 있었는데 실패한 요청은 0건</b>이었습니다. "에러는 없는데 가끔 느리다"의 정체입니다.',
+    C: '같은 힙 100MB에서 G1은 짧은 Young GC(최대 9.8ms)를 707번 하며 old를 조금씩 치워 Full GC를 1번으로 막았습니다. 멈춤 비율 1.8%, p99 55ms. 바쁘지만 멈춤 하나하나가 짧습니다.',
+    D: '넉넉한 힙과 G1의 조합. Full GC 0번, 최대 멈춤 17ms, p99 11ms로 가장 안정적이었습니다.',
+    E: '힙은 100MB 그대로 두고 살아 있는 데이터만 60MB에서 20MB로 줄였습니다. 멈춤 비율 0.5%, p99 8.8ms. 데이터를 줄이는 것도 강력한 처방입니다.'
+  };
+  let cur = seg($('#tlSel'), v => { cur = v; draw(); });
+  function draw(){
+    const ev = EV[cur];
+    const c = $('#gcTimeline'); c.style.height = '220px';
+    const p = prep(c); if (!p) return;
+    const { ctx, w, h } = p;
+    const padL = 44, padR = 10, padT = 12, padB = 24, iw = w - padL - padR, ih = h - padT - padB;
+    const T = 46, ymax = 120;
+    const X = t => padL + t/T*iw, Y = ms => padT + ih - Math.min(ms, ymax)/ymax*ih;
+    ctx.strokeStyle = cv('--line'); ctx.fillStyle = cv('--dim'); ctx.font = '11px ' + cv('--mono');
+    [0, 30, 60, 90, 120].forEach(v => { ctx.beginPath(); ctx.moveTo(padL, Y(v)); ctx.lineTo(padL + iw, Y(v)); ctx.stroke(); const t = v + 'ms'; ctx.fillText(t, padL - ctx.measureText(t).width - 5, Y(v) + 4); });
+    for (let s = 0; s <= 45; s += 5){ const t = s + '초', tw = ctx.measureText(t).width; ctx.fillText(t, Math.min(Math.max(X(s) - tw/2, padL), w - padR - tw), h - 6); }
+    ctx.setLineDash([4, 4]); ctx.strokeStyle = cv('--warn'); ctx.beginPath(); ctx.moveTo(X(6), padT); ctx.lineTo(X(6), padT + ih); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = cv('--warn'); ctx.fillText('부하 시작', X(6) + 4, padT + 10);
+    ev.forEach(([t, ms, full]) => { ctx.strokeStyle = full ? cv('--bad') : cv('--accent'); ctx.lineWidth = full ? 2 : 1.5; ctx.globalAlpha = full ? 0.85 : 0.75; ctx.beginPath(); ctx.moveTo(X(t), padT + ih); ctx.lineTo(X(t), Y(ms)); ctx.stroke(); });
+    ctx.globalAlpha = 1; ctx.lineWidth = 1;
+    let ny = 0, nf = 0, sy = 0, sf = 0, mx = 0;
+    ev.forEach(([t, ms, f]) => { if (f){ nf++; sf += ms; } else { ny++; sy += ms; } mx = Math.max(mx, ms); });
+    const span = ev[ev.length - 1][0] - ev[0][0];
+    $('#tlN').textContent = `${ny} / ${nf}`;
+    $('#tlSum').textContent = fmtMs(sy + sf);
+    const pctv = (sy + sf)/(span*1000)*100; const pe = $('#tlPct'); pe.textContent = pctv.toFixed(1) + '%';
+    $('#tlMax').textContent = fmtMs(mx);
+    $('#tlP').textContent = `${fmtMs(K6[cur][0])} / ${fmtMs(K6[cur][1])}`;
+    $('#tlTxt').innerHTML = NOTE[cur];
+  }
+  onRedraw(draw); draw();
+})();
+
+/* ---------- G1 region simulator ---------- */
+(function regionSim(){
+  const N = 60, EDEN_MAX = 10, IHOP = 0.28;
+  let R, st;
+  const box = $('#regions');
+  function reset(){ R = Array(N).fill('f'); st = { y: 0, m: 0, f: 0, marking: false, msg: '빈 힙입니다. "요청 처리"를 눌러 객체를 할당해 보세요.' }; R[0] = 'O'; R[1] = 'O'; render(); }
+  const count = k => R.filter(x => x === k).length;
+  const freeIdx = () => R.findIndex(x => x === 'f');
+  function place(k, n){ for (let i = 0; i < n; i++){ const j = freeIdx(); if (j < 0) return false; R[j] = k; } return true; }
+  function fullGc(){ st.f++; R = R.map(x => (x === 'G' || x === 'H' || x === 'E' || x === 'S') ? 'f' : x); const old = count('O'); R = Array(N).fill('f'); for (let i = 0; i < old; i++) R[i] = 'O'; st.marking = false; st.msg = '<b style="color:var(--bad)">Full GC</b>: 빈 영역이 없어 G1이 모든 것을 멈추고 힙 전체를 압축했습니다. 가장 비싼 멈춤입니다. 힙이 너무 작거나, 큰 객체가 많거나, 동시 표시가 늦었다는 신호입니다.'; }
+  function youngGc(){
+    st.y++;
+    const e = count('E'), s = count('S');
+    const newS = Math.max(2, Math.round(e*0.2)), promote = s + 1;
+    R = R.map(x => (x === 'E' || x === 'S') ? 'f' : x);
+    R = R.map(x => x === 'O' && Math.random() < 0.25 ? 'G' : x);
+    R = R.map(x => x === 'H' && Math.random() < 0.5 ? 'f' : x);
+    if (!place('O', promote) || !place('S', newS)){ fullGc(); return; }
+    let msg = `<b>Young GC #${st.y}</b>: eden ${e}칸의 객체 대부분은 이미 죽어 있어 버리고, 살아남은 것만 survivor ${newS}칸으로 옮겼습니다(${promote}칸 분량은 old로 승격). 멈춤은 짧습니다.`;
+    const occ = 1 - count('f')/N;
+    if (st.marking && count('G') > 0){
+      st.m++; let k = 0; R = R.map(x => (x === 'G' && k++ < 5) ? 'f' : x); st.marking = occ > IHOP;
+      msg += ` 이어서 <b>Mixed GC #${st.m}</b>: 동시 표시로 찾아 둔 '쓰레기가 많은 old 영역'(연보라) ${Math.min(k, 5)}칸을 함께 치웠습니다. Garbage-First라는 이름의 이유입니다.`;
+    } else if (!st.marking && occ > IHOP){
+      st.marking = true; msg += ' 힙 점유가 기준(G1 기본값 45%, 이 모형에서는 28%)을 넘어 <b>동시 표시(Concurrent Mark)</b>를 시작합니다. 애플리케이션을 멈추지 않고 old 영역의 살아 있는 객체를 찾습니다.';
+    }
+    st.msg = msg;
+  }
+  function alloc(){ if (!place('E', 2)){ fullGc(); } else if (count('E') >= EDEN_MAX) youngGc(); else st.msg = `객체 할당: eden ${count('E')}칸 / 한도 ${EDEN_MAX}칸. 한도에 닿으면 Young GC가 돕니다.`; render(); }
+  function hum(){
+    let start = -1; for (let i = 0; i <= N - 3; i++){ if (R[i] === 'f' && R[i + 1] === 'f' && R[i + 2] === 'f'){ start = i; break; } }
+    if (start < 0){ fullGc(); } else { R[start] = R[start + 1] = R[start + 2] = 'H'; st.msg = '<b>큰 객체(humongous)</b>: 영역 절반이 넘는 객체 하나가 <b>연속된 빈 영역 3칸</b>을 통째로 차지했습니다. 연속 빈칸을 못 찾으면 Full GC가 납니다. 자주 만들면 힙이 금방 조각납니다.'; }
+    render();
+  }
+  function render(){
+    box.innerHTML = R.map(x => `<div class="rg ${x}">${x === 'f' ? '' : x === 'G' ? 'O' : x}</div>`).join('');
+    $('#rgY').textContent = st.y; $('#rgM').textContent = st.m; $('#rgF').textContent = st.f;
+    $('#rgU').textContent = Math.round((1 - count('f')/N)*100) + '%';
+    $('#rgTxt').innerHTML = st.msg;
+  }
+  $('#rgAlloc').addEventListener('click', alloc);
+  $('#rgHum').addEventListener('click', hum);
+  $('#rgReset').addEventListener('click', reset);
+  $('#rgAuto').addEventListener('click', () => { let k = 0; const step = () => { alloc(); if (++k < 30) setTimeout(step, reduceMotion ? 0 : 140); }; step(); });
+  reset();
+})();
+
+/* ---------- heap sizing calculator ---------- */
+(function heapCalc(){
+  const L = $('#hzLive'), M = $('#hzMul'), Nn = $('#hzNon');
+  function upd(){
+    const live = Math.max(1, +L.value), mul = +M.value, non = Math.max(20, +Nn.value);
+    const heap = Math.ceil(live*mul/16)*16;
+    const limit = Math.ceil((heap + non)/0.9/64)*64;
+    const pctv = Math.floor(heap/limit*100);
+    $('#hzHeap').textContent = heap + 'MB'; $('#hzLimit').textContent = limit + 'MB'; $('#hzPct').textContent = pctv + '%';
+    $('#hzTxt').innerHTML = `힙 <code>-Xmx${heap}m</code> = 살아 있는 데이터 ${live}MB × ${mul}. 컨테이너 한계는 (힙 ${heap} + 힙 밖 ${non}) ÷ 0.9(여유 10%) ≈ <b>${limit}MB</b>. 비율로 쓰면 <code>-XX:MaxRAMPercentage=${pctv}</code>. ` +
+      (mul <= 2 ? '<b style="color:var(--bad)">2배는 실측 B(1.7배, 멈춤 31%)에 가까운 위험 구간입니다.</b> 메모리가 정말 부족할 때만 쓰고, 반드시 GC 로그로 확인하세요.' : '힙 밖 메모리는 6편 NMT로 재서 넣으세요. Spring Boot 같은 프레임워크면 150~300MB가 흔합니다.');
+  }
+  [L, M, Nn].forEach(e => { e.addEventListener('input', upd); e.addEventListener('change', upd); }); upd();
+})();
+
+/* ---------- annotations ---------- */
+(function annotate(){
+  const E = {
+    sy1: '<b>[0.130s]</b> JVM 시작 후 0.13초 · <b>GC(0)</b> 0번째 GC · <b>Pause Young</b> 젊은 세대 청소 · <b>(Allocation Failure)</b> eden이 꽉 차서 · <b>18M-&gt;10M(61M)</b> 힙 사용량 18MB가 10MB로, 괄호는 현재 힙 크기 · <b>11.956ms</b> 멈춘 시간. 시작 직후 캐시 30만 개를 채우는 중이라 살아남는 것이 많아 10MB나 남았습니다.',
+    sf1: '<b>Pause Full 54M-&gt;54M</b>: Full GC를 했는데 <b>하나도 회수하지 못했습니다</b>. 힙에 있는 것이 전부 살아 있는 데이터(캐시)라는 뜻입니다. 힙 크기는 96MB로 늘었습니다.',
+    sf2: '<b>6.4초, Pause Full 92M-&gt;73M(96M) 62ms</b>: 부하가 시작되자 Full GC. 청소 후에도 96MB 중 73MB가 남았습니다. 여유가 23MB뿐이라 금방 다시 찹니다. 이런 줄이 264번 반복된 것이 실측 B입니다. <b>"Full GC 후 남은 양 ÷ 힙 크기"가 70%를 넘으면 위험 신호</b>입니다.',
+    g1: '<b>Pause Young (Normal) (G1 Evacuation Pause)</b>: G1의 평범한 Young GC. 살아 있는 객체를 다른 영역으로 옮기며(evacuation) eden 영역들을 비웁니다. 2.5ms.',
+    g2: '<b>(Concurrent Start) (G1 Humongous Allocation)</b>: 큰 객체를 할당하려다 GC가 났고, 이 Young GC를 출발점으로 동시 표시를 시작합니다. 시작 직후 캐시를 담는 HashMap 내부 배열이 커지며 큰 객체가 됐습니다.',
+    g3: '<b>Concurrent Mark Cycle</b>: 애플리케이션을 멈추지 않고 old 영역에서 살아 있는 객체를 찾는 단계. 134ms 걸렸지만 그동안 요청 처리는 계속됩니다. 실측 C에서는 이 주기가 46초 동안 164번 돌았습니다. 힙이 좁아 쉬지 않고 표시한 것입니다.',
+    g4: '<b>Pause Remark / Pause Cleanup</b>: 동시 표시를 마무리하는 아주 짧은 멈춤(0.4ms, 0.06ms). G1의 동시 작업도 잠깐씩은 멈춥니다.',
+    g5: '<b>Prepare Mixed → Mixed</b>: 표시 결과로 쓰레기가 많은 old 영역을 골라, 다음 Young GC들이 eden과 함께 그 old 영역도 치웁니다. 77M-&gt;71M. Full GC 없이 old를 줄이는 G1의 핵심 동작입니다.',
+    g6: '<b>Pause Full (G1 Compaction Pause) 78ms</b>: G1도 결국 빈 영역을 못 찾으면 Full GC를 합니다. 실측 C에서 단 1번 일어났고, 이것이 최대 멈춤이었습니다. G1 로그에서 이 줄이 자주 보이면 힙이 부족한 것입니다.',
+    hb: '<b>[B</b>: byte 배열. Java 9+ 문자열의 실제 내용이 들어 있는 곳입니다(Compact Strings). 30만 개, 29MB. "product-123-xxxx…" 문자 60여 개짜리입니다.',
+    hn: '<b>HashMap$Node</b>: HashMap의 칸 하나(키·값·다음 칸 참조). 항목 수만큼 30만 개, 개당 32바이트.',
+    hs: '<b>String</b>: 문자열 객체 자체(내용은 [B에 있음). 개당 24바이트. 문자열 하나가 String + byte[] 두 객체라는 점을 알 수 있습니다.',
+    hi: '<b>Integer</b>: HashMap의 키. int를 객체로 감싼 것(박싱)이라 개당 16바이트. 기본형 int였다면 4바이트로 충분했을 정보입니다.',
+    ht: '<b>[Ljava.util.HashMap$Node;</b>: HashMap 내부의 큰 배열(버킷). 277개 객체로 2MB. 커질 때 G1에서 humongous가 되기도 합니다(G1 로그의 Humongous Allocation).'
+  };
+  $$('.pane').forEach(pane => {
+    const ex = $('.explain', pane); if (!ex) return;
+    $$('.ak', pane).forEach(a => {
+      a.setAttribute('tabindex', '0'); a.setAttribute('role', 'button');
+      const go = () => { $$('.ak', pane).forEach(x => x.classList.toggle('on', x === a)); ex.innerHTML = E[a.dataset.k] || ''; };
+      a.addEventListener('click', go);
+      a.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); } });
+    });
+  });
+})();
+
+/* ---------- after-GC chart ---------- */
+(function afterChart(){
+  const D = {"leak":[[4.65,5,61,0],[7.1,19,61,0],[9.51,31,61,0],[12.11,43,61,0],[14.86,57,74,0],[14.86,57,123,1],[19.94,82,123,0],[25.43,116,123,0],[25.45,109,123,1],[27.76,120,123,1],[28.33,122,123,1],[28.46,123,123,1],[28.47,123,123,1],[28.49,123,123,1]],"normal":[[6.38,70,127,0],[6.55,78,127,0],[6.74,89,127,0],[6.82,94,129,0],[6.88,85,206,1],[7.16,88,206,0],[7.58,88,206,0],[8.01,88,206,0],[8.43,88,206,0],[8.86,88,206,0],[9.29,88,206,0],[9.73,88,206,0],[10.15,88,206,0],[10.58,88,206,0],[11.02,88,206,0],[11.45,88,206,0],[11.87,88,206,0],[12.3,88,206,0],[12.74,88,206,0],[13.16,88,206,0],[13.6,88,206,0],[14.03,88,206,0],[14.46,88,206,0],[14.89,88,206,0],[15.32,88,206,0],[15.75,88,206,0],[16.19,88,206,0],[16.62,88,206,0],[17.05,88,206,0],[17.48,88,206,0],[17.91,88,206,0],[18.34,88,206,0],[18.78,88,206,0],[19.21,88,206,0],[19.64,88,206,0],[20.07,88,206,0],[20.5,88,206,0],[20.93,88,206,0],[21.36,88,206,0],[21.8,88,206,0],[22.24,88,206,0],[22.66,88,206,0],[23.09,88,206,0],[23.52,88,206,0],[23.95,88,206,0],[24.38,88,206,0],[24.82,88,206,0],[25.25,88,206,0],[25.68,88,206,0],[26.11,88,206,0],[26.55,88,206,0],[26.98,88,206,0],[27.41,88,206,0],[27.84,88,206,0],[28.27,88,206,0],[28.7,88,206,0],[29.14,88,206,0],[29.57,88,206,0],[30.0,88,206,0],[30.43,88,206,0],[30.86,88,206,0],[31.29,88,206,0],[31.72,88,206,0],[32.16,88,206,0],[32.59,88,206,0],[33.03,88,206,0],[33.45,88,206,0],[33.88,88,206,0],[34.32,88,206,0],[34.75,88,206,0],[35.18,88,206,0],[35.61,88,206,0],[36.04,88,206,0],[36.48,88,206,0],[36.91,88,206,0],[37.34,88,206,0],[37.77,88,206,0],[38.21,88,206,0],[38.64,88,206,0],[39.07,88,206,0],[39.5,88,206,0],[39.93,88,206,0],[40.36,88,206,0],[40.79,88,206,0],[41.23,88,206,0],[41.66,88,206,0],[42.09,88,206,0],[42.52,88,206,0],[42.96,88,206,0],[43.39,88,206,0],[43.82,88,206,0],[44.25,88,206,0],[44.69,88,206,0],[45.12,88,206,0],[45.55,88,206,0],[45.98,88,206,0]]};
+  function draw(){
+    const c = $('#afterChart'); c.style.height = '240px';
+    const p = prep(c); if (!p) return;
+    const { ctx, w, h } = p;
+    const padL = 48, padR = 12, padT = 14, padB = 24, iw = w - padL - padR, ih = h - padT - padB;
+    const T = 46, ymax = 140;
+    const X = t => padL + t/T*iw, Y = v => padT + ih - v/ymax*ih;
+    ctx.strokeStyle = cv('--line'); ctx.fillStyle = cv('--dim'); ctx.font = '11px ' + cv('--mono');
+    [0, 32, 64, 96, 128].forEach(v => { ctx.beginPath(); ctx.moveTo(padL, Y(v)); ctx.lineTo(padL + iw, Y(v)); ctx.stroke(); const t = v + 'MB'; ctx.fillText(t, padL - ctx.measureText(t).width - 5, Y(v) + 4); });
+    for (let s = 0; s <= 45; s += 5){ const t = s + '초', tw = ctx.measureText(t).width; ctx.fillText(t, Math.min(Math.max(X(s) - tw/2, padL), w - padR - tw), h - 6); }
+    ctx.setLineDash([5, 4]); ctx.strokeStyle = cv('--bad'); ctx.beginPath(); ctx.moveTo(padL, Y(123)); ctx.lineTo(padL + iw, Y(123)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = cv('--bad'); ctx.fillText('누수 실행의 힙 한계 123MB', padL + 6, Y(123) - 5);
+    [['normal', cv('--good')], ['leak', cv('--bad')]].forEach(([k, col]) => {
+      const s = D[k];
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.beginPath();
+      s.forEach(([t, v], i) => { i ? ctx.lineTo(X(t), Y(v)) : ctx.moveTo(X(t), Y(v)); }); ctx.stroke(); ctx.lineWidth = 1;
+      s.forEach(([t, v, , f]) => { if (f){ ctx.fillStyle = col; ctx.beginPath(); ctx.arc(X(t), Y(v), 4, 0, Math.PI*2); ctx.fill(); } });
+    });
+    const xo = X(28.5); ctx.strokeStyle = cv('--bad'); ctx.beginPath(); ctx.moveTo(xo, padT); ctx.lineTo(xo, padT + ih); ctx.stroke();
+    ctx.fillStyle = cv('--bad'); ctx.font = '600 12px ' + cv('--font'); ctx.fillText('OOM 종료 28.5초', xo + 5, padT + 26);
+  }
+  onRedraw(draw); draw();
+})();
+/* ---------- code boxes + tabs ---------- */
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function hl(line){
+  const e = esc(line);
+  let m = e.match(/^(.*?)(^|\s)(\/\/.*)$/);
+  if (m) return m[1] + m[2] + '<span class="hl-c">' + m[3] + '</span>';
+  m = e.match(/^(.*?)(^|\s)(#(?:\s.*|$))$/);
+  if (m) return m[1] + m[2] + '<span class="hl-c">' + m[3] + '</span>';
+  return e;
+}
+function copyText(t, btn){
+  const done = () => { const o = btn.textContent; btn.textContent = '복사됨'; setTimeout(() => btn.textContent = o, 1200); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(done, () => fallback());
+  else fallback();
+  function fallback(){ const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch(e) {} ta.remove(); }
+}
+$$('.codeslot').forEach(slot => {
+  const src = document.getElementById(slot.dataset.src);
+  const text = src.textContent.replace(/^\n/, '').replace(/\s+$/, '');
+  const box = document.createElement('div');
+  box.className = 'codebox' + (slot.classList.contains('solo') ? ' solo' : '');
+  box.innerHTML = `<div class="fname">${slot.dataset.name}</div><pre><code>${text.split('\n').map(hl).join('\n')}</code></pre>`;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm copy'; b.textContent = '복사';
+  b.addEventListener('click', () => copyText(text, b));
+  box.appendChild(b);
+  slot.replaceWith(box);
+});
+$$('.tabset').forEach(ts => {
+  const btns = $$('.tabs button', ts), panes = $$('.pane', ts);
+  btns.forEach(b => b.addEventListener('click', () => {
+    btns.forEach(x => x.setAttribute('aria-selected', x === b ? 'true' : 'false'));
+    panes.forEach(p => p.hidden = p.dataset.pane !== b.dataset.pane);
+  }));
+});
+
+/* ---------- setup script download ---------- */
+(function setupDl(){
+  const FILES = [['compose.yaml', 'c-compose'], ['java/App.java', 'c-app-java'], ['node/app.js', 'c-app-node'], ['python/app.py', 'c-app-py'], ['db/db.js', 'c-db'],
+    ['k6/smoke.js', 'c-k-smoke'], ['k6/closed.js', 'c-k-closed'], ['k6/open.js', 'c-k-open'], ['k6/ramp.js', 'c-k-ramp'], ['k6/orders.js', 'c-k-orders'], ['k6/warmup.js', 'c-k-warmup'], ['tools/gc-summary.sh', 'c-gcsum']];
+  $('#dlSetup').addEventListener('click', () => {
+    let sh = '#!/usr/bin/env bash\n# perf-lab 생성 스크립트 (백엔드 퍼포먼스 튜닝 강의 7편 기준)\nset -euo pipefail\nmkdir -p perf-lab/java perf-lab/node perf-lab/python perf-lab/db perf-lab/tools perf-lab/k6/results\n';
+    FILES.forEach(([path, id]) => {
+      const body = document.getElementById(id).textContent.replace(/^\n/, '').replace(/\s+$/, '') + '\n';
+      sh += `\ncat > perf-lab/${path} <<'PERFLAB_EOF'\n${body}PERFLAB_EOF\n`;
+    });
+    sh += '\nchmod 777 perf-lab/k6/results\nchmod +x perf-lab/tools/gc-summary.sh\necho "perf-lab(7편 기준) 생성 완료. 다음: cd perf-lab && docker compose up -d"\n';
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([sh], { type: 'text/x-shellscript' }));
+    a.download = 'setup-perf-lab.sh';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+})();
+
+/* ---------- quiz ---------- */
+(function quiz(){
+  const Q = [
+    { q: '힙 크기를 정할 때 출발점이 되는 숫자는?', o: ['컨테이너 메모리의 25%', '평소 부하에서 Full GC 직후 남는 힙 사용량 (살아 있는 데이터)', '최대 힙 사용량', 'CPU 코어 수'], a: 1, e: 'GC를 해도 남는 살아 있는 데이터가 기준입니다. 보통 그 3~4배에서 시작합니다.' },
+    { q: 'GC 로그에 "Pause Full … 92M->73M(96M)" 같은 줄이 계속 반복됩니다. 무엇을 뜻하나요?', o: ['정상 동작', '살아 있는 데이터가 힙의 대부분을 차지해 GC 압박 상태', 'CPU 부족', '네트워크 문제'], a: 1, e: '청소해도 76%가 남아 금방 다시 찹니다. 힙을 늘리거나, GC를 바꾸거나, 데이터를 줄여야 합니다.' },
+    { q: '실측에서 힙 100MB·Serial(멈춤 31%)의 실패한 요청 수는?', o: ['약 31%', '0건', '절반', '전부'], a: 1, e: 'GC 압박은 에러 없이 느려지기만 할 수 있습니다. 그래서 GC 로그와 p99를 함께 봐야 합니다.' },
+    { q: '누수를 판단할 때 봐야 할 그래프는?', o: ['힙 사용량의 최댓값', 'GC 직후(특히 Full GC 후) 사용량의 추세', 'CPU 사용률', '요청 수'], a: 1, e: '톱니 모양의 바닥선이 계속 오르면 누수, 평평하면 정상입니다.' },
+    { q: '컨테이너 환경에서 OutOfMemoryError가 났을 때 권장 동작은?', o: ['계속 실행하며 기다린다', '-XX:+ExitOnOutOfMemoryError로 즉시 종료하고 재시작되게 한다', '힙을 무한으로 설정한다', 'GC를 끈다'], a: 1, e: 'OOM 이후 상태는 믿을 수 없습니다. 힙 덤프를 남기고 종료해 재시작 정책으로 복구합니다.' },
+    { q: '컨테이너 2GB에서 -Xmx를 1GB에서 2GB로 올렸습니다. 예상되는 위험은?', o: ['없다', '힙 밖 메모리 자리가 없어 OOM Kill(137)', 'GC가 꺼진다', 'JIT가 멈춘다'], a: 1, e: '프로세스 메모리 = 힙 + 힙 밖입니다. 힙을 늘리면 컨테이너 한계도 함께 늘려야 합니다.' }
+  ];
+  const box = $('#quiz'); let answered = 0, correct = 0;
+  Q.forEach((it, qi) => {
+    const d = document.createElement('div'); d.className = 'q';
+    d.innerHTML = `<div class="qt">Q${qi + 1}. ${it.q}</div><div class="opts">${it.o.map((o, i) => `<button type="button" data-i="${i}">${String.fromCharCode(65 + i)}. ${o}</button>`).join('')}</div><div class="fb"></div>`;
+    $$('.opts button', d).forEach(b => b.addEventListener('click', () => {
+      const i = +b.dataset.i, ok = i === it.a;
+      $$('.opts button', d).forEach((x, j) => { x.disabled = true; if (j === it.a) x.classList.add('ok'); else if (j === i) x.classList.add('no'); });
+      const fb = $('.fb', d); fb.classList.add('show');
+      fb.innerHTML = (ok ? '<b style="color:var(--good)">정답입니다.</b> ' : '<b style="color:var(--bad)">아쉽습니다.</b> ') + it.e;
+      answered++; if (ok) correct++;
+      $('#quizScore').textContent = answered === Q.length ? `결과: ${Q.length}문제 중 ${correct}개 정답. ${correct === Q.length ? '7편 핵심을 모두 이해했습니다.' : '틀린 문제는 해당 장을 다시 읽어 보세요.'}` : `${answered}/${Q.length} 문제 풀이 중`;
+    }));
+    box.appendChild(d);
+  });
+  $('#quizScore').textContent = `0/${Q.length} 문제 풀이 중`;
+})();
+
+/* ---------- glossary ---------- */
+(function glossary(){
+  const G = [
+    ['살아 있는 데이터', 'live set', 'GC를 해도 회수되지 않는, 실제로 쓰이는 객체들의 크기. 힙 크기의 기준.'],
+    ['GC 압박', 'GC pressure', '여유 공간이 부족해 GC가 잦아지고 멈춤과 CPU 사용이 늘어난 상태.'],
+    ['Young GC', 'minor GC', '젊은 세대만 청소하는 GC. 짧고 잦다.'],
+    ['Full GC', 'full GC', '힙 전체를 청소·압축하는 GC. 가장 길게 멈춘다.'],
+    ['Mixed GC', 'mixed collection', 'G1이 Young GC와 함께 쓰레기가 많은 old 영역 일부를 치우는 것.'],
+    ['영역', 'region', 'G1이 힙을 나누는 같은 크기의 칸. 역할(eden/survivor/old/humongous)이 그때그때 붙는다.'],
+    ['humongous 객체', 'humongous object', 'G1 영역 크기의 절반 이상인 큰 객체. 연속된 영역을 통째로 차지한다.'],
+    ['동시 표시', 'concurrent marking', '애플리케이션을 멈추지 않고 살아 있는 객체를 찾는 G1의 단계.'],
+    ['evacuation', 'evacuation', '살아 있는 객체를 다른 영역으로 옮겨 원래 영역을 통째로 비우는 것.'],
+    ['승격', 'promotion', 'GC를 여러 번 버틴 객체를 오래된 세대로 옮기는 것.'],
+    ['-Xmx / -Xms', 'max / initial heap', '최대 / 시작 힙 크기.'],
+    ['MaxRAMPercentage', '-XX:MaxRAMPercentage', '최대 힙을 사용 가능한 메모리의 비율로 정하는 옵션.'],
+    ['MaxGCPauseMillis', '-XX:MaxGCPauseMillis', 'G1의 멈춤 목표(기본 200ms). 약속이 아니라 목표.'],
+    ['통합 로깅', '-Xlog', 'JDK 9+의 JVM 로그 설정 방식. -Xlog:gc로 GC 로그를 켠다.'],
+    ['멈춤 비율', 'GC pause ratio', '전체 시간 중 GC로 멈춰 있던 시간의 비율. 처리량의 반대편.'],
+    ['OutOfMemoryError', 'OOM', '메모리 영역이 가득 차 할당할 수 없을 때 JVM이 던지는 에러. 메시지로 영역을 구분한다.'],
+    ['ExitOnOutOfMemoryError', '-XX:+ExitOnOutOfMemoryError', 'OOM이 나면 즉시 JVM을 종료하는 옵션.'],
+    ['힙 덤프', 'heap dump', '힙의 모든 객체를 파일로 저장한 것. 누수 분석에 쓴다. .hprof.'],
+    ['클래스 히스토그램', 'class histogram', '클래스별 객체 수와 크기 표. jcmd GC.class_histogram.'],
+    ['retained size', 'retained size', '그 객체가 사라지면 함께 회수되는 메모리 크기.'],
+    ['GC 루트 경로', 'path to GC roots', '어떤 객체를 살려 두는 참조 사슬. 누수의 범인을 찾는 단서.'],
+    ['메모리 누수', 'memory leak', '필요 없는 객체를 어딘가에서 계속 참조해 GC가 회수하지 못하는 것.'],
+    ['박싱', 'boxing', 'int 같은 기본형을 Integer 객체로 감싸는 것. 메모리를 더 쓴다.'],
+    ['Eclipse MAT', 'Memory Analyzer Tool', '힙 덤프를 열어 누수 의심 지점과 참조 경로를 보여 주는 무료 도구.']
+  ];
+  const list = $('#glList');
+  list.innerHTML = G.map(([k, en, d]) => `<div class="term" data-s="${(k + ' ' + en + ' ' + d).toLowerCase()}"><b>${k}</b><span class="en">${en}</span><p>${d}</p></div>`).join('');
+  $('#glFilter').addEventListener('input', e => {
+    const q = e.target.value.trim().toLowerCase();
+    $$('.term', list).forEach(t => t.hidden = q && !t.dataset.s.includes(q));
+  });
+})();
+
+/* ---------- checklist ---------- */
+(function checklist(){
+  const C = [
+    '메모리 문제의 세 얼굴(GC 압박, OutOfMemoryError, OOM Kill)을 구분할 수 있다',
+    'G1의 영역, Young·Mixed·Full GC의 차이를 설명할 수 있다',
+    'Full GC 후 사용량으로 살아 있는 데이터를 재고, 그 3~4배로 힙을 정할 수 있다',
+    '힙 + 힙 밖 + 여유로 컨테이너 메모리를 계산할 수 있다',
+    'GC 로그 한 줄의 각 부분을 읽고, gc-summary.sh로 요약할 수 있다',
+    'GC 압박의 해결 세 갈래(힙 늘리기, GC 바꾸기, 데이터 줄이기)를 측정으로 비교했다',
+    'OOM 메시지별 원인과 ExitOnOutOfMemoryError·HeapDumpOnOutOfMemoryError를 안다',
+    'GC 후 사용량의 추세로 누수와 정상을 구분할 수 있다'
+  ];
+  const box = $('#ckList');
+  box.innerHTML = C.map((c, i) => `<label><input type="checkbox" data-i="${i}"><span>${c}</span></label>`).join('');
+  function upd(){
+    const n = $$('input', box).filter(x => x.checked).length;
+    $('#ckBar').style.width = (n/C.length*100) + '%';
+    $('#ckTxt').textContent = n === C.length ? `${C.length}개 모두 완료. 8편으로 넘어갈 준비가 됐습니다.` : `${n} / ${C.length} 완료`;
+  }
+  box.addEventListener('change', upd); upd();
+})();
+
+let rt; window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(redrawAll, 120); });
+})();
+</script>
+</body>
+</html>
