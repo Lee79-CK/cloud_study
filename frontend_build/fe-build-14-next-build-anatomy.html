@@ -1,0 +1,1476 @@
+<!doctype html>
+<html lang="ko" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>14편 · next build 해부 — 프론트엔드 빌드·배포 강의</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+
+:root, :root[data-theme="dark"]{
+  color-scheme: dark;
+  --bg:#151933; --bg2:#1B2043; --surface:#222851; --surface2:#2A3160; --line:#38407A;
+  --ink:#ECEEFA; --ink2:#BEC3E3; --muted:#8C93BE;
+  --amber:#FFB648; --teal:#34D5C1; --pink:#FF6B9E; --sky:#6AA9FF; --violet:#AE91FF; --lime:#A8E36C;
+  --code-bg:#1A1F3F; --code-ink:#E4E7FA; --code-dim:#8189B6;
+  --amber-soft:rgba(255,182,72,.14); --teal-soft:rgba(52,213,193,.14); --pink-soft:rgba(255,107,158,.14);
+  --sky-soft:rgba(106,169,255,.14); --violet-soft:rgba(174,145,255,.15); --lime-soft:rgba(168,227,108,.14);
+  --shadow:0 10px 30px rgba(5,8,25,.45);
+}
+:root[data-theme="light"]{
+  color-scheme: light;
+  --bg:#F4F6FD; --bg2:#EAEEFB; --surface:#FFFFFF; --surface2:#F1F4FD; --line:#D3D9F0;
+  --ink:#1A1E38; --ink2:#3D4366; --muted:#666D94;
+  --amber:#A86200; --teal:#00806F; --pink:#C42F67; --sky:#2160C4; --violet:#6643D3; --lime:#477F0C;
+  --code-bg:#F0F3FC; --code-ink:#1E2340; --code-dim:#6B7299;
+  --amber-soft:rgba(168,98,0,.10); --teal-soft:rgba(0,128,111,.10); --pink-soft:rgba(196,47,103,.09);
+  --sky-soft:rgba(33,96,196,.09); --violet-soft:rgba(102,67,211,.09); --lime-soft:rgba(71,127,12,.10);
+  --shadow:0 8px 24px rgba(40,50,110,.10);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth; scroll-padding-top:20px}
+@media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} *{transition:none!important; animation:none!important} }
+body{margin:0; background:var(--bg); color:var(--ink); font-family:"IBM Plex Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; font-size:17px; line-height:1.75; word-break:keep-all; overflow-wrap:break-word}
+code, pre, .mono{font-family:"JetBrains Mono", "D2Coding", ui-monospace, Menlo, Consolas, monospace}
+a{color:var(--sky)}
+:focus-visible{outline:3px solid var(--amber); outline-offset:2px; border-radius:6px}
+#progress{position:fixed; top:0; left:0; height:3px; width:0; background:linear-gradient(90deg,var(--amber),var(--pink),var(--sky),var(--teal)); z-index:50}
+
+/* layout */
+.shell{display:grid; grid-template-columns:260px minmax(0,1fr); max-width:1240px; margin:0 auto}
+nav.toc{position:sticky; top:0; height:100vh; overflow-y:auto; padding:28px 18px 28px 24px; border-right:1px solid var(--line)}
+.toc .series{font-size:13px; color:var(--muted); margin-bottom:4px}
+.toc .ep{font-weight:700; font-size:16px; line-height:1.4; margin-bottom:18px}
+.toc ol{list-style:none; margin:0; padding:0; counter-reset:t}
+.toc li a{display:flex; gap:10px; padding:6px 10px; border-radius:8px; color:var(--ink2); text-decoration:none; font-size:14.5px; line-height:1.45}
+.toc li a::before{counter-increment:t; content:counter(t); font-family:"JetBrains Mono",monospace; font-size:12px; color:var(--muted); min-width:18px; padding-top:2px}
+.toc li a:hover{background:var(--surface)}
+.toc li a.active{background:var(--surface); color:var(--ink); box-shadow:inset 3px 0 0 var(--amber)}
+.toc .tools{margin-top:22px; display:flex; flex-direction:column; gap:8px}
+.btn{font:inherit; font-size:14px; cursor:pointer; border:1px solid var(--line); background:var(--surface); color:var(--ink); padding:8px 14px; border-radius:10px; line-height:1.3}
+.btn:hover{border-color:var(--sky)}
+.btn.primary{background:var(--amber); color:#1A1400; border-color:var(--amber); font-weight:600}
+:root[data-theme="light"] .btn.primary{color:#fff}
+.btn[aria-pressed="true"], .btn.on{background:var(--sky-soft); border-color:var(--sky); color:var(--ink)}
+main{min-width:0; padding:0 40px 120px}
+.wrap{max-width:860px; margin:0 auto}
+.mobilebar{display:none}
+
+/* hero */
+.hero{padding:64px 0 40px}
+.hero .kicker{font-size:15px; color:var(--muted)}
+.hero h1{font-size:clamp(38px,6vw,64px); line-height:1.12; letter-spacing:-.025em; margin:10px 0 18px; font-weight:700}
+.hero h1 .l2{color:var(--ink2); font-weight:500}
+.hero .lead{font-size:19px; color:var(--ink2); max-width:640px}
+.meta-row{display:flex; flex-wrap:wrap; gap:8px; margin-top:20px}
+.pill{font-size:13px; padding:4px 11px; border-radius:999px; border:1px solid var(--line); color:var(--ink2); background:var(--bg2)}
+
+/* conveyor */
+.conveyor{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.belt{display:grid; grid-template-columns:repeat(6,1fr); border-bottom:1px solid var(--line); position:relative}
+.station{appearance:none; font:inherit; background:transparent; color:var(--ink2); border:0; border-right:1px solid var(--line); padding:14px 8px 12px; cursor:pointer; text-align:center; position:relative}
+.station:last-child{border-right:0}
+.station .n{display:block; font-family:"JetBrains Mono",monospace; font-size:12px; color:var(--muted)}
+.station .t{display:block; font-weight:600; font-size:14.5px; line-height:1.35}
+.station .e{display:block; font-size:12px; color:var(--muted)}
+.station.done{color:var(--ink)}
+.station.done::after{content:""; position:absolute; left:0; right:0; bottom:0; height:4px; background:var(--teal)}
+.station.cur{background:var(--amber-soft); color:var(--ink)}
+.station.cur::after{content:""; position:absolute; left:0; right:0; bottom:0; height:4px; background:var(--amber)}
+.conv-body{display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
+.conv-code{margin:0; padding:18px 20px; background:var(--code-bg); color:var(--code-ink); font-size:13.5px; line-height:1.65; white-space:pre; overflow-x:auto; min-height:330px; border-right:1px solid var(--line)}
+.conv-note{padding:18px 22px}
+.conv-note h4{margin:0 0 6px; font-size:18px}
+.conv-note p{margin:0 0 10px; font-size:15.5px; color:var(--ink2)}
+.conv-note .who{font-size:13.5px; color:var(--muted); border-top:1px dashed var(--line); padding-top:10px; margin-top:12px}
+.conv-ctrl{display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); background:var(--bg2); flex-wrap:wrap; align-items:center}
+.conv-ctrl .spacer{flex:1}
+.conv-ctrl .fname{font-family:"JetBrains Mono",monospace; font-size:13px; color:var(--muted)}
+
+/* sections */
+section.sec{padding:56px 0 8px; border-top:1px solid var(--line)}
+section.sec:first-of-type{border-top:0}
+.sec-head{display:flex; align-items:baseline; gap:14px; margin-bottom:6px}
+.sec-head .num{font-family:"JetBrains Mono",monospace; font-size:15px; color:var(--amber); font-weight:600}
+h2{font-size:clamp(27px,3.4vw,34px); line-height:1.25; letter-spacing:-.015em; margin:0}
+h3{font-size:21px; line-height:1.35; margin:34px 0 10px}
+p{margin:0 0 16px}
+.sub{color:var(--ink2); font-size:18px; margin:8px 0 26px}
+.muted{color:var(--muted)}
+strong{color:var(--ink)}
+code.i{font-size:.88em; background:var(--surface2); border:1px solid var(--line); padding:1px 6px; border-radius:6px}
+pre.code{position:relative; margin:14px 0 22px; padding:16px 18px; background:var(--code-bg); color:var(--code-ink); border:1px solid var(--line); border-radius:12px; font-size:13.5px; line-height:1.65; overflow-x:auto; white-space:pre}
+pre.code .c{color:var(--code-dim)}
+pre.code .k{color:var(--violet)}
+pre.code .s{color:var(--teal)}
+pre.code .h{color:var(--amber)}
+pre.code .bad{color:var(--pink)}
+.copy{position:absolute; top:8px; right:8px; font:inherit; font-size:12px; padding:3px 9px; border-radius:7px; border:1px solid var(--line); background:var(--surface); color:var(--ink2); cursor:pointer; opacity:.85}
+.copy:hover{opacity:1; border-color:var(--sky)}
+.fn{font-family:"JetBrains Mono",monospace; font-size:12.5px; color:var(--muted); margin:18px 0 -8px}
+
+/* callouts */
+.note{border-radius:14px; padding:16px 20px; margin:20px 0 24px; border:1px solid var(--line); background:var(--surface)}
+.note .lab{font-weight:700; font-size:15px; margin-bottom:4px; display:block}
+.note p:last-child, .note ul:last-child{margin-bottom:0}
+.note.analogy{border-left:5px solid var(--violet); background:var(--violet-soft)}
+.note.analogy .lab{color:var(--violet)}
+.note.warn{border-left:5px solid var(--pink); background:var(--pink-soft)}
+.note.warn .lab{color:var(--pink)}
+.note.tip{border-left:5px solid var(--teal); background:var(--teal-soft)}
+.note.tip .lab{color:var(--teal)}
+.note.fact{border-left:5px solid var(--sky); background:var(--sky-soft)}
+.note.fact .lab{color:var(--sky)}
+.note ul{margin:6px 0 0; padding-left:20px}
+
+/* tables */
+.tbl-wrap{overflow-x:auto; margin:16px 0 26px; border:1px solid var(--line); border-radius:12px}
+table{border-collapse:collapse; width:100%; font-size:15px; min-width:560px}
+th, td{padding:11px 14px; text-align:left; vertical-align:top; border-bottom:1px solid var(--line)}
+th{background:var(--bg2); font-weight:600; font-size:14px; color:var(--ink2)}
+tr:last-child td{border-bottom:0}
+td code{font-size:.86em}
+
+/* browser test */
+.lab-grid{display:grid; grid-template-columns:240px minmax(0,1fr); gap:0; border:1px solid var(--line); border-radius:16px; overflow:hidden; background:var(--surface); margin:20px 0 28px}
+.snip-list{display:flex; flex-direction:column; background:var(--bg2); border-right:1px solid var(--line)}
+.snip-list button{font:inherit; text-align:left; background:transparent; border:0; border-bottom:1px solid var(--line); color:var(--ink2); padding:12px 14px; cursor:pointer; font-size:14.5px; line-height:1.4; display:flex; gap:8px; align-items:flex-start}
+.snip-list button:last-child{border-bottom:0}
+.snip-list button.on{background:var(--surface); color:var(--ink); box-shadow:inset 4px 0 0 var(--sky)}
+.dot{width:10px; height:10px; border-radius:50%; flex:none; margin-top:6px; background:var(--muted)}
+.dot.ok{background:var(--teal)} .dot.no{background:var(--pink)} .dot.part{background:var(--amber)}
+.snip-view{padding:18px 20px; min-width:0}
+.snip-view pre{margin:0 0 14px; padding:14px 16px; background:var(--code-bg); color:var(--code-ink); border-radius:10px; font-size:13.5px; white-space:pre; overflow-x:auto}
+.console{font-family:"JetBrains Mono",monospace; font-size:13px; padding:12px 14px; border-radius:10px; margin-bottom:14px; white-space:pre-wrap; word-break:break-word}
+.console.no{background:var(--pink-soft); color:var(--pink); border:1px solid var(--pink)}
+.console.ok{background:var(--teal-soft); color:var(--teal); border:1px solid var(--teal)}
+.console.part{background:var(--amber-soft); color:var(--amber); border:1px solid var(--amber)}
+.verdict{font-weight:700; margin-bottom:4px}
+
+/* gaps */
+.gaps{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:20px 0 28px}
+details.gap{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:0}
+details.gap summary{list-style:none; cursor:pointer; padding:16px 18px; display:flex; gap:12px; align-items:flex-start}
+details.gap summary::-webkit-details-marker{display:none}
+details.gap .gi{font-family:"JetBrains Mono",monospace; font-size:13px; color:var(--amber); padding-top:3px}
+details.gap .gt{font-weight:600; line-height:1.45}
+details.gap .gs{display:block; font-size:14px; color:var(--muted); font-weight:400}
+details.gap[open]{border-color:var(--teal)}
+details.gap .gb{padding:0 18px 16px 18px; font-size:15.5px; color:var(--ink2)}
+details.gap .fix{display:inline-block; margin-top:4px; font-size:13.5px; padding:3px 10px; border-radius:999px; background:var(--teal-soft); color:var(--teal); border:1px solid var(--teal)}
+
+/* steps */
+.steps{counter-reset:s; margin:18px 0 26px; padding:0; list-style:none}
+.steps > li{position:relative; padding:0 0 22px 56px}
+.steps > li::before{counter-increment:s; content:counter(s); position:absolute; left:0; top:0; width:38px; height:38px; border-radius:12px; display:grid; place-items:center; font-family:"JetBrains Mono",monospace; font-weight:600; background:var(--amber-soft); color:var(--amber); border:1px solid var(--amber)}
+.steps > li::after{content:""; position:absolute; left:18px; top:42px; bottom:4px; width:2px; background:var(--line)}
+.steps > li:last-child::after{display:none}
+.steps h4{margin:4px 0 4px; font-size:18px}
+.steps p{margin:0 0 6px; color:var(--ink2); font-size:16px}
+.steps .eng{font-size:13px; color:var(--muted); font-family:"JetBrains Mono",monospace}
+
+/* seg + mode */
+.seg{display:inline-flex; border:1px solid var(--line); border-radius:12px; overflow:hidden; margin:6px 0 16px}
+.seg button{font:inherit; font-size:15px; border:0; background:var(--surface); color:var(--ink2); padding:9px 18px; cursor:pointer}
+.seg button + button{border-left:1px solid var(--line)}
+.seg button.on{background:var(--sky-soft); color:var(--ink); font-weight:600}
+.mode{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin-bottom:18px}
+.mode .m{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 14px; font-size:14.5px; line-height:1.5}
+.mode .m b{display:block; font-size:13px; color:var(--muted); font-weight:500; margin-bottom:2px}
+
+/* map */
+.scen{display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 16px}
+.flow{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:8px 0 10px}
+.node{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:13px 14px; position:relative; transition:opacity .25s, border-color .25s, transform .25s}
+.node .nt{font-weight:600; font-size:15.5px; line-height:1.4}
+.node .nd{font-size:13.5px; color:var(--muted); line-height:1.5; margin-top:2px}
+.node .cmd{display:inline-block; margin-top:6px; font-family:"JetBrains Mono",monospace; font-size:12px; color:var(--amber)}
+.node.hit{border-color:var(--teal); box-shadow:0 0 0 2px var(--teal-soft)}
+.flow.filtering .node:not(.hit), .fork.filtering .node:not(.hit){opacity:.32}
+.fork{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0 0 12px}
+.lane-lab{font-size:13px; color:var(--muted); margin:16px 0 6px}
+.scen-note{background:var(--bg2); border:1px dashed var(--line); border-radius:12px; padding:14px 16px; font-size:15.5px; color:var(--ink2); min-height:60px}
+
+/* layers */
+.tabs{display:flex; gap:6px; flex-wrap:wrap; margin:8px 0 14px}
+.tabs button{font:inherit; font-size:15px; padding:8px 16px; border-radius:10px; border:1px solid var(--line); background:var(--surface); color:var(--ink2); cursor:pointer}
+.tabs button.on{border-color:var(--violet); background:var(--violet-soft); color:var(--ink); font-weight:600}
+.nest{border-radius:16px; padding:16px; border:2px solid var(--violet); background:var(--violet-soft)}
+.nest .nest{margin-top:10px; border-color:var(--sky); background:var(--sky-soft)}
+.nest .nest .nest{border-color:var(--teal); background:var(--teal-soft)}
+.nest .nest .nest .nest{border-color:var(--amber); background:var(--amber-soft)}
+.nest .ttl{font-weight:700; font-size:16px}
+.nest .dsc{font-size:14px; color:var(--ink2); line-height:1.55}
+.nest-row{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+.layer-foot{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:14px}
+.layer-foot div{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 12px; font-size:14px}
+.layer-foot b{display:block; font-size:12.5px; color:var(--muted); font-weight:500}
+
+/* tool map */
+.roles{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:18px 0 26px}
+.role{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 16px}
+.role h4{margin:0 0 2px; font-size:17px}
+.role .q{font-size:14px; color:var(--muted); margin-bottom:8px}
+.chips{display:flex; flex-wrap:wrap; gap:6px}
+.chip{font-size:13.5px; padding:3px 10px; border-radius:8px; background:var(--bg2); border:1px solid var(--line)}
+.chip.new{border-color:var(--teal); color:var(--teal)}
+.chip.old{color:var(--muted); text-decoration:line-through}
+.role.r1{border-top:4px solid var(--lime)} .role.r2{border-top:4px solid var(--sky)} .role.r3{border-top:4px solid var(--amber)}
+.role.r4{border-top:4px solid var(--pink)} .role.r5{border-top:4px solid var(--violet)} .role.r6{border-top:4px solid var(--teal)}
+.role.r7{border-top:4px solid var(--ink2)} .role.r8{border-top:4px solid var(--muted)}
+
+/* game */
+.game{background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:20px; margin:20px 0 28px}
+.game .tool{font-size:30px; font-weight:700; letter-spacing:-.01em; margin:4px 0 2px}
+.game .hint{font-size:14px; color:var(--muted); margin-bottom:14px}
+.game .opts{display:flex; flex-wrap:wrap; gap:8px}
+.game .opts button{font:inherit; font-size:14.5px; padding:8px 14px; border-radius:10px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); cursor:pointer}
+.game .opts button.right{border-color:var(--teal); background:var(--teal-soft)}
+.game .opts button.wrong{border-color:var(--pink); background:var(--pink-soft)}
+.game .fb{margin-top:14px; font-size:15.5px; color:var(--ink2); min-height:48px}
+.game .bar{display:flex; justify-content:space-between; align-items:center; font-size:14px; color:var(--muted)}
+
+/* timeline */
+.tl{list-style:none; margin:20px 0 28px; padding:0; border-left:2px solid var(--line)}
+.tl li{position:relative; padding:0 0 18px 24px}
+.tl li::before{content:""; position:absolute; left:-7px; top:8px; width:12px; height:12px; border-radius:50%; background:var(--bg); border:2px solid var(--sky)}
+.tl li.era::before{border-color:var(--amber); background:var(--amber)}
+.tl li.now::before{border-color:var(--teal); background:var(--teal)}
+.tl .y{font-family:"JetBrains Mono",monospace; font-size:13.5px; color:var(--sky); font-weight:600}
+.tl li.now .y{color:var(--teal)}
+.tl .w{font-weight:600}
+.tl .d{display:block; font-size:15px; color:var(--ink2)}
+
+/* myths */
+.myths{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; margin:20px 0 28px}
+.myth{font:inherit; text-align:left; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:16px 18px; cursor:pointer; min-height:150px; display:flex; flex-direction:column; gap:8px}
+.myth .tag{font-size:13px; font-weight:600; color:var(--pink)}
+.myth .say{font-size:17px; font-weight:600; line-height:1.45}
+.myth .truth{display:none; font-size:15px; color:var(--ink2); line-height:1.65}
+.myth .tap{margin-top:auto; font-size:13px; color:var(--muted)}
+.myth.flipped{border-color:var(--teal); background:var(--teal-soft)}
+.myth.flipped .tag{color:var(--teal)}
+.myth.flipped .say{text-decoration:line-through; text-decoration-color:var(--pink); color:var(--ink2); font-weight:500; font-size:15px}
+.myth.flipped .truth{display:block}
+.myth.flipped .tap{display:none}
+
+/* cases */
+.case-pick{display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 14px}
+.case-card{background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:20px 22px}
+.case-card h4{margin:0 0 4px; font-size:20px}
+.case-card .need{color:var(--ink2); margin-bottom:12px}
+.case-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+.case-grid div{background:var(--bg2); border-radius:10px; padding:10px 12px; font-size:14.5px}
+.case-grid b{display:block; font-size:12.5px; color:var(--muted); font-weight:500}
+.case-card .msp{margin-top:12px; font-size:15px; color:var(--ink2); border-top:1px dashed var(--line); padding-top:12px}
+
+/* labs */
+.labbox{border:1px solid var(--line); border-radius:16px; margin:22px 0 28px; overflow:hidden}
+.labbox > header{background:var(--bg2); padding:14px 20px; display:flex; gap:12px; align-items:baseline; border-bottom:1px solid var(--line); flex-wrap:wrap}
+.labbox > header .ln{font-family:"JetBrains Mono",monospace; color:var(--lime); font-weight:600; font-size:14px}
+.labbox > header h4{margin:0; font-size:18px}
+.labbox > header .tm{margin-left:auto; font-size:13px; color:var(--muted)}
+.labbox .lb{padding:16px 20px 6px}
+.check{display:flex; gap:10px; align-items:flex-start; padding:6px 0; font-size:15.5px}
+.check input{margin-top:6px; width:17px; height:17px; accent-color:var(--teal)}
+.obs{background:var(--lime-soft); border:1px solid var(--lime); border-radius:12px; padding:12px 16px; margin:8px 0 16px; font-size:15px}
+.obs b{color:var(--lime)}
+
+/* glossary */
+.gsearch{width:100%; font:inherit; font-size:16px; padding:11px 14px; border-radius:12px; border:1px solid var(--line); background:var(--surface); color:var(--ink); margin:8px 0 14px}
+.gloss{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+.term{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 14px}
+.term .tn{font-weight:700; font-size:16px}
+.term .te{font-family:"JetBrains Mono",monospace; font-size:12px; color:var(--muted); margin-left:6px; font-weight:400}
+.term .td{font-size:14.5px; color:var(--ink2); line-height:1.6; margin-top:3px}
+.term.hide{display:none}
+
+/* quiz */
+.quiz{counter-reset:q}
+.qcard{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:18px 20px; margin:0 0 14px}
+.qcard .qt{font-weight:600; font-size:17px; margin-bottom:10px}
+.qcard .qt::before{counter-increment:q; content:"Q" counter(q) ". "; color:var(--amber); font-family:"JetBrains Mono",monospace}
+.qopts{display:grid; grid-template-columns:minmax(0,1fr); gap:8px}
+.qopts button, .console, .fb, .myth .truth, .term .td{overflow-wrap:anywhere}
+.qopts button{font:inherit; text-align:left; font-size:15.5px; padding:10px 14px; border-radius:10px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); cursor:pointer}
+.qopts button:disabled{cursor:default}
+.qopts button.right{border-color:var(--teal); background:var(--teal-soft)}
+.qopts button.wrong{border-color:var(--pink); background:var(--pink-soft)}
+.qexp{display:none; margin-top:12px; font-size:15px; color:var(--ink2); border-top:1px dashed var(--line); padding-top:10px}
+.qcard.answered .qexp{display:block}
+.score{position:sticky; bottom:16px; margin-top:12px; display:inline-block; background:var(--surface); border:1px solid var(--line); border-radius:999px; padding:8px 16px; font-size:14.5px; box-shadow:var(--shadow)}
+
+/* summary / versions */
+.sum{list-style:none; padding:0; margin:16px 0 26px; counter-reset:k}
+.sum li{position:relative; padding:12px 16px 12px 52px; background:var(--surface); border:1px solid var(--line); border-radius:12px; margin-bottom:8px; font-size:16px}
+.sum li::before{counter-increment:k; content:counter(k); position:absolute; left:16px; top:12px; font-family:"JetBrains Mono",monospace; color:var(--teal); font-weight:600}
+.ver td:first-child{font-weight:600; white-space:nowrap}
+.series-map{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; margin:16px 0 24px}
+.lv{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 11px; font-size:13.5px; line-height:1.45}
+.lv b{display:block; font-size:12.5px; color:var(--muted); font-weight:500}
+.lv.here{border-color:var(--amber); background:var(--amber-soft)}
+.refs{font-size:15px; columns:2; column-gap:28px; padding-left:18px}
+.refs li{margin-bottom:6px; break-inside:avoid}
+.nextep{background:linear-gradient(135deg,var(--sky-soft),var(--violet-soft)); border:1px solid var(--line); border-radius:18px; padding:24px 26px; margin-top:24px}
+.nextep .nl{font-size:14px; color:var(--muted)}
+.nextep h3{margin:4px 0 8px}
+footer{margin-top:60px; font-size:13.5px; color:var(--muted); border-top:1px solid var(--line); padding-top:18px}
+
+@media (max-width: 1080px){
+  .shell{grid-template-columns:1fr}
+  nav.toc{display:none}
+  nav.toc.open{display:block; position:fixed; inset:0; z-index:40; background:var(--bg); height:auto; border:0; padding-top:70px}
+  .mobilebar{display:flex; position:sticky; top:0; z-index:45; gap:8px; padding:10px 16px; background:var(--bg); border-bottom:1px solid var(--line); align-items:center}
+  .mobilebar .t{font-size:14px; font-weight:600; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  main{padding:0 20px 100px}
+}
+@media (max-width: 760px){
+  body{font-size:16px}
+  .belt{grid-template-columns:repeat(3,1fr)}
+  .station:nth-child(3){border-right:0}
+  .station:nth-child(-n+3){border-bottom:1px solid var(--line)}
+  .conv-body{grid-template-columns:1fr}
+  .conv-code{border-right:0; border-bottom:1px solid var(--line); min-height:240px; font-size:12.5px}
+  .lab-grid{grid-template-columns:1fr}
+  .snip-list{border-right:0; border-bottom:1px solid var(--line)}
+  .gaps,.myths,.roles,.gloss,.case-grid,.nest-row{grid-template-columns:1fr}
+  .flow,.mode{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fork,.layer-foot{grid-template-columns:1fr}
+  .series-map{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .refs{columns:1}
+}
+/* ===== 2편 추가 ===== */
+.tracer{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.tr-top{padding:16px 18px 6px; border-bottom:1px solid var(--line); background:var(--bg2)}
+.tr-lab{font-size:13px; color:var(--muted); margin-bottom:6px}
+.spec-row{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px}
+.spec-row button{font-family:"JetBrains Mono",monospace; font-size:13.5px; padding:6px 11px; border-radius:9px; border:1px solid var(--line); background:var(--surface); color:var(--ink2); cursor:pointer}
+.spec-row button.on{border-color:var(--amber); background:var(--amber-soft); color:var(--ink)}
+.env-row{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px}
+.env-row button{font:inherit; font-size:14px; padding:7px 13px; border-radius:9px; border:1px solid var(--line); background:var(--surface); color:var(--ink2); cursor:pointer}
+.env-row button.on{border-color:var(--sky); background:var(--sky-soft); color:var(--ink); font-weight:600}
+.tr-body{display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.tr-steps{padding:18px 20px; border-right:1px solid var(--line)}
+.tr-line{font-family:"JetBrains Mono",monospace; font-size:14px; background:var(--code-bg); color:var(--code-ink); padding:10px 14px; border-radius:10px; margin-bottom:14px; overflow-x:auto; white-space:pre}
+.tr-steps ol{list-style:none; margin:0; padding:0; counter-reset:ts}
+.tr-steps li{position:relative; padding:0 0 12px 34px; font-size:15px; line-height:1.6; color:var(--ink2); opacity:0; transform:translateY(4px); transition:opacity .3s, transform .3s}
+.tr-steps li.show{opacity:1; transform:none}
+.tr-steps li::before{counter-increment:ts; content:counter(ts); position:absolute; left:0; top:1px; width:24px; height:24px; border-radius:7px; display:grid; place-items:center; font-family:"JetBrains Mono",monospace; font-size:12px; background:var(--sky-soft); color:var(--sky); border:1px solid var(--sky)}
+.tr-steps li code{font-size:.88em; background:var(--surface2); border:1px solid var(--line); padding:0 5px; border-radius:5px}
+.tr-res{margin-top:6px; padding:12px 14px; border-radius:12px; font-size:15px; line-height:1.6; opacity:0; transition:opacity .3s}
+.tr-res.show{opacity:1}
+.tr-res.ok{background:var(--teal-soft); border:1px solid var(--teal)} .tr-res.ok b{color:var(--teal)}
+.tr-res.no{background:var(--pink-soft); border:1px solid var(--pink)} .tr-res.no b{color:var(--pink)}
+.tr-res.part{background:var(--amber-soft); border:1px solid var(--amber)} .tr-res.part b{color:var(--amber)}
+.tr-res .msg{display:block; font-family:"JetBrains Mono",monospace; font-size:12.5px; margin-top:4px; overflow-wrap:anywhere}
+.tr-side{padding:18px 20px; min-width:0}
+.tr-side h4{margin:0 0 6px; font-size:15px; color:var(--ink2)}
+.tr-side pre{margin:0 0 14px; padding:12px 14px; background:var(--code-bg); color:var(--code-ink); border-radius:10px; font-size:12.5px; line-height:1.6; overflow-x:auto; white-space:pre}
+.tr-side pre .hl{background:var(--amber-soft); color:var(--amber); border-radius:4px; outline:1px solid var(--amber)}
+.tr-ctrl{display:flex; gap:8px; padding:12px 16px; border-top:1px solid var(--line); background:var(--bg2); align-items:center; flex-wrap:wrap}
+.tr-ctrl .spacer{flex:1}
+.tr-ctrl .hint{font-size:13px; color:var(--muted)}
+
+/* where-runs classifier */
+.wr{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:18px 0 26px}
+.wr-card{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 16px}
+.wr-card pre{margin:0 0 10px; padding:9px 12px; background:var(--code-bg); color:var(--code-ink); border-radius:9px; font-size:13px; white-space:pre; overflow-x:auto}
+.wr-opts{display:flex; gap:6px; flex-wrap:wrap}
+.wr-opts button{font:inherit; font-size:13.5px; padding:5px 11px; border-radius:8px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); cursor:pointer}
+.wr-opts button.right{border-color:var(--teal); background:var(--teal-soft)}
+.wr-opts button.wrong{border-color:var(--pink); background:var(--pink-soft)}
+.wr-fb{font-size:14px; color:var(--ink2); margin-top:8px; display:none; line-height:1.6}
+.wr-card.done .wr-fb{display:block}
+
+/* three places */
+.three{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0 24px}
+.place{background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 16px; border-top:4px solid var(--sky)}
+.place.p2{border-top-color:var(--violet)} .place.p3{border-top-color:var(--teal)}
+.place h4{margin:0 0 4px; font-size:17px}
+.place .when{font-size:13px; color:var(--muted); margin-bottom:6px}
+.place p{font-size:15px; color:var(--ink2); margin:0}
+
+/* compare toggle */
+.cmp{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0 20px}
+.cmp > div{min-width:0}
+.cmp .cap{font-size:14px; font-weight:600; margin-bottom:6px}
+.cmp .cap.cjs{color:var(--amber)} .cmp .cap.esm{color:var(--teal)}
+.cmp pre{margin:0; padding:12px 14px; background:var(--code-bg); color:var(--code-ink); border:1px solid var(--line); border-radius:10px; font-size:13px; line-height:1.6; white-space:pre; overflow-x:auto; min-height:120px}
+.cmp-note{background:var(--bg2); border:1px dashed var(--line); border-radius:12px; padding:12px 16px; font-size:15.5px; color:var(--ink2); margin-bottom:24px}
+
+/* decision widget */
+.dec{background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:18px 0 26px}
+.dec-row{display:grid; grid-template-columns:150px minmax(0,1fr); gap:10px; align-items:center; margin-bottom:10px}
+.dec-row .k{font-size:14px; color:var(--muted)}
+.dec-row .opts{display:flex; flex-wrap:wrap; gap:6px}
+.dec-row .opts button{font-family:"JetBrains Mono",monospace; font-size:13px; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg2); color:var(--ink2); cursor:pointer}
+.dec-row .opts button.on{border-color:var(--violet); background:var(--violet-soft); color:var(--ink)}
+.dec-out{margin-top:14px; border-radius:12px; padding:14px 16px; border:1px solid var(--line); background:var(--bg2)}
+.dec-out .fmt{font-size:22px; font-weight:700}
+.dec-out .fmt.esm{color:var(--teal)} .dec-out .fmt.cjs{color:var(--amber)} .dec-out .fmt.err{color:var(--pink)}
+.dec-out .why{font-size:15px; color:var(--ink2); margin-top:4px}
+.dec-out .msg{font-family:"JetBrains Mono",monospace; font-size:12.5px; margin-top:8px; color:var(--pink); overflow-wrap:anywhere}
+
+/* annotated package.json */
+.anno{display:grid; grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); border:1px solid var(--line); border-radius:16px; overflow:hidden; margin:18px 0 26px; background:var(--surface)}
+.anno-code{background:var(--code-bg); padding:14px 0; font-family:"JetBrains Mono",monospace; font-size:13px; line-height:1.7; overflow-x:auto; border-right:1px solid var(--line)}
+.anno-code .ln{display:block; padding:0 16px; white-space:pre; color:var(--code-ink); cursor:default}
+.anno-code .ln[data-f]{cursor:pointer}
+.anno-code .ln[data-f]:hover{background:var(--sky-soft)}
+.anno-code .ln.on{background:var(--amber-soft); box-shadow:inset 3px 0 0 var(--amber)}
+.anno-code .key{color:var(--violet)} .anno-code .str{color:var(--teal)}
+.anno-text{padding:18px 20px}
+.anno-text h4{margin:0 0 6px; font-family:"JetBrains Mono",monospace; font-size:16px; color:var(--amber)}
+.anno-text p{font-size:15.5px; color:var(--ink2)}
+.anno-text .who{font-size:13.5px; color:var(--muted); border-top:1px dashed var(--line); padding-top:10px}
+
+/* error dictionary */
+.errs{display:flex; flex-direction:column; gap:10px; margin:14px 0 26px}
+details.err{background:var(--surface); border:1px solid var(--line); border-radius:12px}
+details.err summary{list-style:none; cursor:pointer; padding:12px 16px; display:flex; gap:10px; align-items:flex-start}
+details.err summary::-webkit-details-marker{display:none}
+details.err .where{flex:none; font-size:12px; padding:2px 8px; border-radius:6px; border:1px solid var(--line); color:var(--muted); margin-top:3px}
+details.err .em{font-family:"JetBrains Mono",monospace; font-size:13.5px; color:var(--pink); overflow-wrap:anywhere; line-height:1.55}
+details.err[open]{border-color:var(--pink)}
+details.err .eb{padding:0 16px 14px; font-size:15px; color:var(--ink2)}
+details.err .eb b{color:var(--ink)}
+details.err.hide{display:none}
+
+@media (max-width: 760px){
+  .tr-body,.anno,.cmp,.wr,.three{grid-template-columns:1fr}
+  .tr-steps,.anno-code{border-right:0; border-bottom:1px solid var(--line)}
+  .dec-row{grid-template-columns:1fr; gap:4px}
+}
+/* ===== 3편 추가 ===== */
+.sim{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.sim-top{padding:16px 18px 6px; border-bottom:1px solid var(--line); background:var(--bg2)}
+.sim-body{display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}
+.sim-tree{margin:0; padding:18px 20px; background:var(--code-bg); color:var(--code-ink); font-family:"JetBrains Mono",monospace; font-size:13px; line-height:1.7; white-space:pre; overflow-x:auto; border-right:1px solid var(--line); min-height:360px}
+.sim-tree .dim{color:var(--code-dim)} .sim-tree .hot{color:var(--amber)} .sim-tree .ok{color:var(--teal)} .sim-tree .bad{color:var(--pink)} .sim-tree .lnk{color:var(--sky)}
+.sim-side{padding:18px 20px; min-width:0}
+.sim-side h4{margin:0 0 6px; font-size:15px; color:var(--ink2)}
+.sim-side pre{margin:0 0 14px; padding:12px 14px; background:var(--code-bg); color:var(--code-ink); border-radius:10px; font-size:12.5px; line-height:1.6; white-space:pre; overflow-x:auto}
+.phantom{border-radius:12px; padding:12px 14px; font-size:14.5px; line-height:1.6; margin-bottom:12px}
+.phantom.ok{background:var(--amber-soft); border:1px solid var(--amber)}
+.phantom.no{background:var(--teal-soft); border:1px solid var(--teal)}
+.phantom b{display:block; margin-bottom:2px}
+.phantom .msg{display:block; font-family:"JetBrains Mono",monospace; font-size:12px; margin-top:4px; overflow-wrap:anywhere; color:var(--ink2)}
+.sim-note{font-size:14.5px; color:var(--ink2); line-height:1.65}
+/* semver */
+.semver{background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:18px 0 26px}
+.vers{display:flex; flex-wrap:wrap; gap:8px; margin:12px 0}
+.ver-chip{font-family:"JetBrains Mono",monospace; font-size:13px; padding:5px 10px; border-radius:8px; border:1px solid var(--line); background:var(--bg2); color:var(--muted); transition:all .2s}
+.ver-chip.match{border-color:var(--teal); color:var(--ink); background:var(--teal-soft)}
+.ver-chip.pick{border-color:var(--amber); background:var(--amber-soft); color:var(--ink); font-weight:600; box-shadow:0 0 0 2px var(--amber-soft)}
+.semver .res{font-size:15.5px; color:var(--ink2); background:var(--bg2); border-radius:10px; padding:12px 14px}
+.semver .res b{color:var(--ink)}
+.sv-parts{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:14px 0 22px}
+.sv-parts div{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:12px 14px; text-align:center}
+.sv-parts .big{font-family:"JetBrains Mono",monospace; font-size:30px; font-weight:700}
+.sv-parts .p1 .big{color:var(--pink)} .sv-parts .p2 .big{color:var(--sky)} .sv-parts .p3 .big{color:var(--teal)}
+.sv-parts .nm{font-weight:600} .sv-parts .ds{font-size:13.5px; color:var(--muted); line-height:1.5}
+@media (max-width: 760px){
+  .sim-body{grid-template-columns:1fr}
+  .sim-tree{border-right:0; border-bottom:1px solid var(--line); min-height:260px; font-size:12px}
+  .sv-parts{grid-template-columns:1fr}
+}
+/* ===== 4편 추가 ===== */
+.xl{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.xl-io{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.xl-io > div{min-width:0}
+.xl-cap{font-size:13px; color:var(--muted); padding:10px 18px 0}
+.xl-io pre{margin:0; padding:10px 18px 16px; background:var(--code-bg); color:var(--code-ink); font-family:"JetBrains Mono",monospace; font-size:12.8px; line-height:1.65; white-space:pre; overflow-x:auto; min-height:330px}
+.xl-io > div:first-child{border-right:1px solid var(--line); background:var(--code-bg)}
+.xl-io > div:last-child{background:var(--code-bg)}
+.xl-io .err-line{background:var(--pink-soft); outline:1px solid var(--pink); border-radius:3px}
+.xl-io .chg{background:var(--amber-soft); border-radius:3px}
+.diag{padding:12px 18px; border-top:1px solid var(--line); font-size:14.5px; line-height:1.6}
+.diag.err{background:var(--pink-soft)} .diag.ok{background:var(--teal-soft)} .diag.info{background:var(--sky-soft)}
+.diag b{display:block; margin-bottom:2px}
+.diag .msg{font-family:"JetBrains Mono",monospace; font-size:12.5px; overflow-wrap:anywhere; display:block; color:var(--ink2)}
+.ast{font-family:"JetBrains Mono",monospace; font-size:13px; line-height:1.75; background:var(--code-bg); color:var(--code-ink); border:1px solid var(--line); border-radius:12px; padding:14px 18px; white-space:pre; overflow-x:auto; margin:14px 0 22px}
+.ast .t{color:var(--violet)} .ast .v{color:var(--teal)} .ast .x{color:var(--pink); text-decoration:line-through}
+@media (max-width: 760px){
+  .xl-io{grid-template-columns:1fr}
+  .xl-io > div:first-child{border-right:0; border-bottom:1px solid var(--line)}
+  .xl-io pre{min-height:0; font-size:12px}
+}
+/* ===== 5편 추가 ===== */
+.bd{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.bd-top{padding:16px 18px 10px; border-bottom:1px solid var(--line); background:var(--bg2); display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+.tg{display:inline-flex; align-items:center; gap:8px; font-size:14.5px; padding:7px 12px; border-radius:10px; border:1px solid var(--line); background:var(--surface); cursor:pointer; user-select:none}
+.tg input{accent-color:var(--amber); width:16px; height:16px}
+.tg.on{border-color:var(--amber); background:var(--amber-soft)}
+.bd-body{display:grid; grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr)}
+.bd-src{margin:0; padding:16px 18px; background:var(--code-bg); color:var(--code-ink); font-family:"JetBrains Mono",monospace; font-size:12.8px; line-height:1.75; white-space:pre; overflow-x:auto; border-right:1px solid var(--line)}
+.bd-src .dyn{color:var(--amber)} .bd-src .dim{color:var(--code-dim)}
+.bd-out{padding:16px 18px; display:flex; flex-direction:column; gap:10px; min-width:0}
+.chunk{border-radius:12px; padding:10px 12px; border:2px solid var(--line); background:var(--bg2)}
+.chunk .ch{display:flex; justify-content:space-between; gap:8px; font-family:"JetBrains Mono",monospace; font-size:13px; font-weight:600; margin-bottom:6px; flex-wrap:wrap}
+.chunk .when{font-family:"IBM Plex Sans KR",sans-serif; font-weight:500; font-size:12.5px; color:var(--muted)}
+.chunk .mods{display:flex; flex-wrap:wrap; gap:5px}
+.mod{font-family:"JetBrains Mono",monospace; font-size:12px; padding:2px 8px; border-radius:6px; background:var(--surface); border:1px solid var(--line)}
+.mod .kb{color:var(--muted)}
+.mod.shaken{text-decoration:line-through; color:var(--muted)}
+.chunk.c-index{border-color:var(--sky)} .chunk.c-index .ch{color:var(--sky)}
+.chunk.c-vendor{border-color:var(--violet)} .chunk.c-vendor .ch{color:var(--violet)}
+.chunk.c-chart{border-color:var(--amber)} .chunk.c-chart .ch{color:var(--amber)}
+.chunk.c-settings{border-color:var(--teal)} .chunk.c-settings .ch{color:var(--teal)}
+.metrics{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-top:1px solid var(--line)}
+.metric{padding:12px 14px; border-right:1px solid var(--line)}
+.metric:last-child{border-right:0}
+.metric .mv{font-family:"JetBrains Mono",monospace; font-size:22px; font-weight:700}
+.metric .ml{font-size:12.5px; color:var(--muted); line-height:1.4}
+.metric .mv.good{color:var(--teal)} .metric .mv.bad{color:var(--pink)}
+.bd-note{padding:12px 18px; border-top:1px solid var(--line); font-size:14.5px; color:var(--ink2); background:var(--bg2)}
+.wf{font-family:"JetBrains Mono",monospace; font-size:12.5px; line-height:1.9; background:var(--code-bg); color:var(--code-ink); border:1px solid var(--line); border-radius:12px; padding:14px 18px; overflow-x:auto; white-space:pre; margin:14px 0 22px}
+.wf .b1{color:var(--sky)} .wf .b2{color:var(--amber)} .wf .b3{color:var(--pink)} .wf .dim{color:var(--code-dim)}
+@media (max-width: 760px){
+  .bd-body{grid-template-columns:1fr}
+  .bd-src{border-right:0; border-bottom:1px solid var(--line)}
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metric:nth-child(2){border-right:0}
+  .metric:nth-child(-n+2){border-bottom:1px solid var(--line)}
+}
+/* ===== 6편 추가 ===== */
+.gen{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.gen-cols{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); border-bottom:1px solid var(--line)}
+.gcol{padding:14px 12px; border-right:1px solid var(--line); min-width:0}
+.gcol:last-child{border-right:0}
+.gcol .gh{font-size:12.5px; color:var(--muted); line-height:1.4}
+.gcol .gt{font-weight:700; font-size:15px; margin:2px 0 10px; line-height:1.35}
+.gcol.g1 .gt{color:var(--muted)} .gcol.g2 .gt{color:var(--sky)} .gcol.g3 .gt{color:var(--amber)} .gcol.g4 .gt{color:var(--teal)}
+.gchips{display:flex; flex-direction:column; gap:6px}
+.gchip{font:inherit; text-align:left; font-size:14px; padding:7px 10px; border-radius:9px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); cursor:pointer; display:flex; justify-content:space-between; gap:6px; align-items:baseline}
+.gchip .yr{font-family:"JetBrains Mono",monospace; font-size:11.5px; color:var(--muted)}
+.gchip.on{border-color:var(--amber); background:var(--amber-soft)}
+.gchip.dim{opacity:.6}
+.gcard{padding:18px 20px}
+.gcard h4{margin:0 0 2px; font-size:22px}
+.gcard .tagline{color:var(--ink2); margin-bottom:12px}
+.gfacts{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+.gfacts div{background:var(--bg2); border-radius:10px; padding:10px 12px; font-size:14.5px; line-height:1.55}
+.gfacts b{display:block; font-size:12.5px; color:var(--muted); font-weight:500}
+.status{display:inline-block; font-size:12.5px; padding:2px 9px; border-radius:999px; margin-left:8px; vertical-align:middle; border:1px solid}
+.status.active{color:var(--teal); border-color:var(--teal); background:var(--teal-soft)}
+.status.maint{color:var(--amber); border-color:var(--amber); background:var(--amber-soft)}
+.status.legacy{color:var(--muted); border-color:var(--line)}
+.diagw{background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:18px 0 26px}
+.dq{margin-bottom:14px}
+.dq .qq{font-weight:600; margin-bottom:6px}
+.dq .opts{display:flex; flex-wrap:wrap; gap:6px}
+.dq .opts button{font:inherit; font-size:14px; padding:7px 12px; border-radius:9px; border:1px solid var(--line); background:var(--bg2); color:var(--ink2); cursor:pointer}
+.dq .opts button.on{border-color:var(--teal); background:var(--teal-soft); color:var(--ink); font-weight:600}
+.dres{border-radius:12px; padding:14px 16px; background:var(--bg2); border:1px dashed var(--line); font-size:15.5px; color:var(--ink2); line-height:1.7}
+.dres h5{margin:0 0 4px; font-size:17px; color:var(--teal)}
+.dres ol{margin:6px 0 0; padding-left:20px}
+@media (max-width: 900px){
+  .gen-cols{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .gcol:nth-child(2){border-right:0}
+  .gcol:nth-child(-n+2){border-bottom:1px solid var(--line)}
+}
+@media (max-width: 760px){ .gfacts{grid-template-columns:1fr} }
+/* ===== 7편 추가 ===== */
+.hm{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.hm-top{padding:14px 18px; border-bottom:1px solid var(--line); background:var(--bg2); display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+.hm-body{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.hm-left{padding:16px 18px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:8px}
+.hm-left .lab2{font-size:13px; color:var(--muted)}
+.edit{font:inherit; text-align:left; font-size:14px; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); cursor:pointer; line-height:1.45}
+.edit code{font-size:12.5px}
+.edit:hover{border-color:var(--sky)}
+.edit.last{border-color:var(--amber); background:var(--amber-soft)}
+.hm-right{padding:16px 18px; display:flex; flex-direction:column; gap:12px; min-width:0}
+.mock{border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--bg)}
+.mock .bar{display:flex; gap:6px; align-items:center; padding:7px 10px; background:var(--bg2); border-bottom:1px solid var(--line); font-family:"JetBrains Mono",monospace; font-size:12px; color:var(--muted)}
+.mock .bar i{width:9px; height:9px; border-radius:50%; background:var(--line); display:inline-block}
+.mock .page{padding:16px; min-height:120px; transition:opacity .2s}
+.mock .page.flash{opacity:.15}
+.mock h5{margin:0 0 8px; font-size:17px}
+.mock .cnt{display:flex; align-items:center; gap:10px}
+.mock .cnt button{font:inherit; font-size:14px; padding:6px 14px; border-radius:9px; border:0; cursor:pointer; color:#fff}
+.mock .cnt .num{font-family:"JetBrains Mono",monospace; font-size:22px; font-weight:700}
+.mock .note2{font-size:12.5px; color:var(--muted); margin-top:8px}
+.term-log{margin:0; background:#0F1226; color:#CFD5F5; font-family:"JetBrains Mono",monospace; font-size:12px; line-height:1.65; padding:10px 12px; border-radius:10px; min-height:110px; max-height:150px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere}
+:root[data-theme="light"] .term-log{background:#1E2340; color:#E4E7FA}
+.term-log .g{color:#6EE7B7} .term-log .y{color:#FCD34D} .term-log .r{color:#FDA4AF} .term-log .d{color:#8189B6}
+.chain{display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-family:"JetBrains Mono",monospace; font-size:12px}
+.chain .cm{padding:3px 8px; border-radius:7px; border:1px solid var(--line); background:var(--bg2)}
+.chain .cm.ch{border-color:var(--amber); color:var(--amber)}
+.chain .cm.bd{border-color:var(--teal); color:var(--teal); background:var(--teal-soft)}
+.chain .cm.fail{border-color:var(--pink); color:var(--pink)}
+.chain .arr{color:var(--muted)}
+.verdict2{font-size:14.5px; line-height:1.6; padding:10px 12px; border-radius:10px; border:1px solid var(--line); background:var(--bg2)}
+.verdict2.hmr{border-color:var(--teal)} .verdict2.reload{border-color:var(--amber)} .verdict2.restart{border-color:var(--pink)}
+.verdict2 b{display:block}
+@media (max-width: 860px){
+  .hm-body{grid-template-columns:1fr}
+  .hm-left{border-right:0; border-bottom:1px solid var(--line)}
+}
+/* ===== 8편 추가 ===== */
+.dx{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.dx-body{display:grid; grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr)}
+.dx-tree{padding:14px 10px; border-right:1px solid var(--line); background:var(--code-bg); font-family:"JetBrains Mono",monospace; font-size:12.8px}
+.dx-tree .dir{color:var(--code-dim); padding:4px 8px}
+.dx-file{display:flex; justify-content:space-between; gap:8px; width:100%; font:inherit; text-align:left; background:transparent; border:0; color:var(--code-ink); padding:5px 8px; border-radius:7px; cursor:pointer}
+.dx-file:hover{background:var(--sky-soft)}
+.dx-file.on{background:var(--amber-soft); box-shadow:inset 3px 0 0 var(--amber)}
+.dx-file .sz{color:var(--code-dim); white-space:nowrap}
+.dx-file .nm{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.dx-file .ghost{color:var(--code-dim); font-style:italic}
+.dx-info{padding:16px 20px; min-width:0}
+.dx-info h4{margin:0 0 4px; font-family:"JetBrains Mono",monospace; font-size:15px; color:var(--amber); overflow-wrap:anywhere}
+.dx-info .from{font-size:14px; color:var(--muted); margin-bottom:10px}
+.dx-info .what{font-size:15px; color:var(--ink2); margin-bottom:12px; line-height:1.65}
+.bars{display:flex; flex-direction:column; gap:6px; margin:10px 0 12px}
+.brow{display:grid; grid-template-columns:70px minmax(0,1fr) 72px; gap:8px; align-items:center; font-size:12.5px}
+.brow .bl{color:var(--muted)}
+.brow .bt{height:12px; border-radius:6px; background:var(--bg2); overflow:hidden}
+.brow .bf{height:100%; border-radius:6px}
+.brow .bv{font-family:"JetBrains Mono",monospace; text-align:right}
+.bf.raw{background:var(--muted)} .bf.gz{background:var(--sky)} .bf.br{background:var(--teal)} .bf.zs{background:var(--violet)}
+.dx-kv{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+.dx-kv div{background:var(--bg2); border-radius:10px; padding:9px 11px; font-size:13.5px; line-height:1.55}
+.dx-kv b{display:block; font-size:12px; color:var(--muted); font-weight:500}
+.dx-kv code{font-size:12px}
+.dx-foot{padding:10px 18px; border-top:1px solid var(--line); background:var(--bg2); font-size:13.5px; color:var(--muted)}
+@media (max-width: 760px){
+  .dx-body{grid-template-columns:1fr}
+  .dx-tree{border-right:0; border-bottom:1px solid var(--line)}
+  .dx-kv{grid-template-columns:1fr}
+}
+/* ===== 9편 추가 ===== */
+.bk{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.bk-top{padding:14px 18px 6px; border-bottom:1px solid var(--line); background:var(--bg2)}
+.vchips{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px}
+.vchips button{font:inherit; font-size:13.5px; text-align:left; padding:7px 11px; border-radius:9px; border:1px solid var(--line); background:var(--surface); color:var(--ink2); cursor:pointer; line-height:1.4}
+.vchips button code{font-size:12px}
+.vchips button.on{border-color:var(--amber); background:var(--amber-soft); color:var(--ink)}
+.bk-pipe{display:grid; grid-template-columns:1fr auto 1fr auto 1.4fr; gap:8px; align-items:stretch; padding:16px 18px 6px}
+.stage{border:1px solid var(--line); border-radius:12px; padding:10px 12px; background:var(--bg2); font-size:13.5px; line-height:1.5; min-width:0}
+.stage b{display:block; font-size:12.5px; color:var(--muted); font-weight:500}
+.stage code{font-size:12px; overflow-wrap:anywhere}
+.stage.hl{border-color:var(--amber); box-shadow:0 0 0 2px var(--amber-soft)}
+.parrow{display:grid; place-items:center; color:var(--muted); font-size:18px}
+.envs{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:10px 18px 16px}
+.envc{border:1px solid var(--line); border-radius:12px; overflow:hidden; background:var(--bg)}
+.envc .eh{padding:7px 10px; background:var(--bg2); border-bottom:1px solid var(--line); font-size:12.5px; display:flex; justify-content:space-between; gap:6px}
+.envc .eh .rt{font-family:"JetBrains Mono",monospace; color:var(--muted); font-size:11.5px; overflow-wrap:anywhere}
+.envc .eb2{padding:10px; font-family:"JetBrains Mono",monospace; font-size:12.5px; line-height:1.6; overflow-wrap:anywhere}
+.envc.good{border-color:var(--teal)} .envc.bad{border-color:var(--pink)} .envc.leak{border-color:var(--pink); background:var(--pink-soft)}
+.envc .tagv{display:inline-block; margin-top:6px; font-family:"IBM Plex Sans KR",sans-serif; font-size:12px; padding:1px 8px; border-radius:999px}
+.envc.good .tagv{color:var(--teal); border:1px solid var(--teal)} .envc.bad .tagv, .envc.leak .tagv{color:var(--pink); border:1px solid var(--pink)}
+.bk-note{padding:12px 18px; border-top:1px solid var(--line); background:var(--bg2); font-size:14.5px; color:var(--ink2); line-height:1.65}
+@media (max-width: 860px){
+  .bk-pipe{grid-template-columns:1fr}
+  .parrow{transform:rotate(90deg); height:18px}
+  .envs{grid-template-columns:1fr}
+}
+/* ===== 10편 추가 ===== */
+.pm{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.pm-top{padding:12px 18px; border-bottom:1px solid var(--line); background:var(--bg2); display:flex; flex-wrap:wrap; gap:8px; align-items:center}
+.pm-top .lg{font-size:12.5px; color:var(--muted); margin-right:6px}
+.pm-top .lgc{display:inline-flex; align-items:center; gap:5px; font-size:12.5px; color:var(--ink2); margin-right:10px}
+.pm-top .lgc i{width:10px; height:10px; border-radius:3px; display:inline-block}
+.pm-body{display:grid; grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr)}
+.pm-tree{padding:12px 8px; border-right:1px solid var(--line); background:var(--code-bg); font-family:"JetBrains Mono",monospace; font-size:12.8px; max-height:560px; overflow:auto}
+.pm-tree .dir{color:var(--code-dim); padding:4px 8px}
+.pm-f{display:flex; align-items:center; gap:8px; width:100%; font:inherit; text-align:left; background:transparent; border:0; color:var(--code-ink); padding:4px 8px; border-radius:7px; cursor:pointer}
+.pm-f:hover{background:var(--sky-soft)}
+.pm-f.on{background:var(--amber-soft); box-shadow:inset 3px 0 0 var(--amber)}
+.pm-f .where{width:9px; height:9px; border-radius:3px; flex:none}
+.pm-f .new{margin-left:auto; font-size:10.5px; color:var(--teal); border:1px solid var(--teal); border-radius:999px; padding:0 6px}
+.w-browser{background:var(--sky)} .w-node{background:var(--violet)} .w-editor{background:var(--amber)} .w-tool{background:var(--muted)}
+.pm-info{padding:16px 20px; min-width:0}
+.pm-info h4{margin:0 0 2px; font-family:"JetBrains Mono",monospace; font-size:16px; color:var(--amber); overflow-wrap:anywhere}
+.pm-info .role{font-size:15.5px; color:var(--ink); margin:6px 0 12px; line-height:1.6}
+.pm-kv{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+.pm-kv div{background:var(--bg2); border-radius:10px; padding:9px 11px; font-size:13.5px; line-height:1.55}
+.pm-kv b{display:block; font-size:12px; color:var(--muted); font-weight:500}
+.pm-kv .full{grid-column:1 / -1}
+.eps{display:flex; flex-wrap:wrap; gap:5px; margin-top:4px}
+.eps span{font-size:12px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); background:var(--surface)}
+@media (max-width: 760px){
+  .pm-body{grid-template-columns:1fr}
+  .pm-tree{border-right:0; border-bottom:1px solid var(--line); max-height:320px}
+  .pm-kv{grid-template-columns:1fr}
+}
+/* ===== 11편 추가 ===== */
+.rt{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.rt-top{padding:14px 18px 6px; border-bottom:1px solid var(--line); background:var(--bg2)}
+.rt-q{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; padding:14px 18px 4px}
+.rt-q div{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:10px 12px; font-size:14px; line-height:1.5}
+.rt-q b{display:block; font-size:12px; color:var(--muted); font-weight:500}
+.rt-q .a{font-weight:700; font-size:15.5px}
+.lanes{padding:12px 18px 6px}
+.lane{display:grid; grid-template-columns:110px minmax(0,1fr); gap:10px; align-items:center; margin-bottom:8px}
+.lane .ln2{font-size:12.5px; color:var(--muted); text-align:right}
+.track{position:relative; height:26px; background:var(--bg2); border-radius:7px; overflow:hidden}
+.seg2{position:absolute; top:3px; bottom:3px; border-radius:5px; font-size:11px; color:#fff; display:flex; align-items:center; padding:0 6px; white-space:nowrap; overflow:hidden; transition:left .35s, width .35s}
+.seg2.build{background:#6b7299} .seg2.srv{background:var(--violet)} .seg2.net{background:var(--sky)} .seg2.js{background:var(--amber); color:#1a1400} .seg2.hyd{background:var(--pink)} .seg2.cdn{background:var(--teal); color:#00211c} .seg2.stream{background:repeating-linear-gradient(90deg,var(--violet) 0 10px,transparent 10px 14px)}
+.marks{position:relative; height:22px; margin:0 18px 4px 138px}
+.mark{position:absolute; top:0; transform:translateX(-50%); font-size:11px; color:var(--ink); white-space:nowrap; transition:left .35s}
+.mark::before{content:""; position:absolute; left:50%; top:-36px; height:34px; border-left:2px dashed currentColor; opacity:.6}
+.mark.fcp{color:var(--teal)} .mark.tti{color:var(--amber)}
+.rt-html{margin:6px 18px 14px; padding:10px 14px; background:var(--code-bg); color:var(--code-ink); border-radius:10px; font-family:"JetBrains Mono",monospace; font-size:12.5px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere}
+.rt-note{padding:12px 18px; border-top:1px solid var(--line); background:var(--bg2); font-size:14.5px; color:var(--ink2); line-height:1.65}
+.picker{background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:18px 20px; margin:18px 0 26px}
+@media (max-width: 760px){
+  .rt-q{grid-template-columns:1fr}
+  .lane{grid-template-columns:70px minmax(0,1fr)}
+  .marks{margin-left:98px}
+  .seg2{font-size:9.5px; padding:0 3px}
+}
+/* ===== 12편 추가 ===== */
+.dp{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.dp-top{padding:14px 18px 8px; border-bottom:1px solid var(--line); background:var(--bg2)}
+.dp-cfg{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:12px 18px; border-bottom:1px solid var(--line)}
+.cfg{background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:10px 12px}
+.cfg .cl{font-size:13px; font-weight:600; margin-bottom:6px}
+.cfg .cl small{display:block; font-weight:400; color:var(--muted); font-size:12px}
+.cfg .opts{display:flex; flex-wrap:wrap; gap:5px}
+.cfg .opts button{font:inherit; font-size:12.5px; padding:4px 9px; border-radius:8px; border:1px solid var(--line); background:var(--surface); color:var(--ink2); cursor:pointer}
+.cfg .opts button.on{border-color:var(--sky); background:var(--sky-soft); color:var(--ink); font-weight:600}
+.dp-body{display:grid; grid-template-columns:minmax(0,0.9fr) minmax(0,1.1fr)}
+.reqs{padding:12px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:6px}
+.req{font:inherit; text-align:left; display:flex; gap:8px; align-items:center; padding:8px 10px; border-radius:9px; border:1px solid var(--line); background:var(--bg2); color:var(--ink); cursor:pointer; font-size:13px}
+.req .m{font-family:"JetBrains Mono",monospace; font-size:11px; color:var(--muted)}
+.req .u{font-family:"JetBrains Mono",monospace; font-size:12.5px; overflow-wrap:anywhere}
+.req .st{margin-left:auto; font-family:"JetBrains Mono",monospace; font-size:11.5px; padding:1px 7px; border-radius:999px; border:1px solid var(--line); white-space:nowrap}
+.req .st.ok{color:var(--teal); border-color:var(--teal)} .req .st.warn{color:var(--amber); border-color:var(--amber)} .req .st.bad{color:var(--pink); border-color:var(--pink)}
+.req.on{border-color:var(--amber); background:var(--amber-soft)}
+.resp{padding:14px 18px; min-width:0}
+.resp .rl{font-family:"JetBrains Mono",monospace; font-size:13px; margin-bottom:8px; overflow-wrap:anywhere}
+.resp pre{margin:0 0 10px; padding:10px 12px; background:var(--code-bg); color:var(--code-ink); border-radius:10px; font-size:12.5px; line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere}
+.resp .vd{border-radius:10px; padding:10px 12px; font-size:14px; line-height:1.6}
+.resp .vd.ok{background:var(--teal-soft); border:1px solid var(--teal)} .resp .vd.warn{background:var(--amber-soft); border:1px solid var(--amber)} .resp .vd.bad{background:var(--pink-soft); border:1px solid var(--pink)}
+.resp .vd b{display:block; margin-bottom:2px}
+.score2{padding:10px 18px; border-top:1px solid var(--line); background:var(--bg2); font-size:14px; color:var(--ink2)}
+@media (max-width: 860px){
+  .dp-cfg{grid-template-columns:1fr}
+  .dp-body{grid-template-columns:1fr}
+  .reqs{border-right:0; border-bottom:1px solid var(--line)}
+}
+/* ===== 13편 추가 ===== */
+.an{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.an-layers{display:flex; flex-direction:column; gap:6px; padding:14px; border-bottom:1px solid var(--line); background:var(--bg2)}
+.layer-btn{font:inherit; display:grid; grid-template-columns:28px minmax(0,1fr) auto; gap:10px; align-items:center; text-align:left; padding:9px 12px; border-radius:10px; border:1px solid var(--line); background:var(--surface); color:var(--ink); cursor:pointer}
+.layer-btn .no{font-family:"JetBrains Mono",monospace; font-size:12px; color:var(--muted)}
+.layer-btn .lt{font-weight:600; font-size:14.5px}
+.layer-btn .tag2{font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted)}
+.layer-btn.on{border-color:var(--violet); background:var(--violet-soft)}
+.an-cmp{display:grid; grid-template-columns:repeat(2,minmax(0,1fr))}
+.an-col{padding:16px 18px; min-width:0}
+.an-col:first-child{border-right:1px solid var(--line)}
+.an-col h5{margin:0 0 6px; font-size:13px; color:var(--muted); font-weight:600}
+.an-col.spa h5{color:var(--sky)} .an-col.nx h5{color:var(--violet)}
+.an-col .body{font-size:15px; line-height:1.65; color:var(--ink2)}
+.an-col .body code{font-size:.86em; background:var(--surface2); border:1px solid var(--line); padding:0 5px; border-radius:5px}
+.an-foot{padding:10px 18px; border-top:1px solid var(--line); background:var(--bg2); font-size:13.5px; color:var(--muted)}
+@media (max-width: 760px){
+  .an-cmp{grid-template-columns:1fr}
+  .an-col:first-child{border-right:0; border-bottom:1px solid var(--line)}
+}
+/* ===== 14편 추가 ===== */
+.rtb{margin-top:36px; background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--shadow); overflow:hidden}
+.rtb-top{padding:12px 18px; border-bottom:1px solid var(--line); background:var(--bg2); display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+.rtb-body{display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,0.95fr)}
+.rtb-log{margin:0; padding:14px 8px; background:#0F1226; color:#CFD5F5; font-family:"JetBrains Mono",monospace; font-size:12.8px; line-height:1.7; border-right:1px solid var(--line); overflow-x:auto}
+:root[data-theme="light"] .rtb-log{background:#1E2340; color:#E4E7FA}
+.rtb-log .hd{color:#8189B6; padding:0 10px; white-space:pre}
+.rrow{display:grid; grid-template-columns:minmax(0,1fr) 54px 54px; gap:6px; width:100%; font:inherit; text-align:left; background:transparent; border:0; color:inherit; padding:2px 10px; border-radius:6px; cursor:pointer; white-space:pre}
+.rrow:hover{background:rgba(106,169,255,.15)}
+.rrow.on{background:rgba(255,182,72,.2); box-shadow:inset 3px 0 0 #FFB648}
+.rrow .sym-o{color:#6EE7B7} .rrow .sym-p{color:#C4B5FD} .rrow .sym-f{color:#FCA5A5} .rrow .sym-s{color:#93C5FD}
+.rrow .cols{color:#FCD34D; text-align:right}
+.rtb-info{padding:16px 18px; min-width:0}
+.rtb-info h4{margin:0 0 4px; font-family:"JetBrains Mono",monospace; font-size:15px; color:var(--amber)}
+.rtb-info .sy{font-size:14px; margin-bottom:10px}
+.rtb-info p{font-size:15px; color:var(--ink2)}
+.rtb-kv{display:grid; gap:8px}
+.rtb-kv div{background:var(--bg2); border-radius:10px; padding:9px 11px; font-size:13.5px; line-height:1.55}
+.rtb-kv b{display:block; font-size:12px; color:var(--muted); font-weight:500}
+.dep{display:inline-block; font-size:11.5px; padding:1px 8px; border-radius:999px; border:1px solid var(--line); margin-left:6px}
+.dep.need{color:var(--teal); border-color:var(--teal)} .dep.cdn{color:var(--sky); border-color:var(--sky)} .dep.no{color:var(--pink); border-color:var(--pink)} .dep.opt{color:var(--amber); border-color:var(--amber)}
+@media (max-width: 860px){
+  .rtb-body{grid-template-columns:1fr}
+  .rtb-log{border-right:0; border-bottom:1px solid var(--line)}
+}
+
+</style>
+</head>
+<body>
+<div id="progress" aria-hidden="true"></div>
+<div class="mobilebar">
+  <button class="btn" id="tocBtn" aria-expanded="false" aria-controls="toc">목차</button>
+  <span class="t">14편 · next build 해부</span>
+  <button class="btn themeBtn" type="button">라이트</button>
+</div>
+<div class="shell">
+<nav class="toc" id="toc" aria-label="이 편의 목차">
+  <div class="series">프론트엔드 빌드·배포 강의 · Level 3</div>
+  <div class="ep">14편. next build 해부</div>
+  <ol>
+    <li><a href="#s-start">이 편에서 얻을 것</a></li>
+    <li><a href="#s-phases">next build의 여섯 단계</a></li>
+    <li><a href="#s-table">라우트 표 읽기</a></li>
+    <li><a href="#s-dir">.next 폴더 해부</a></li>
+    <li><a href="#s-prerender">사전 렌더링 결과물</a></li>
+    <li><a href="#s-cache">빌드 캐시와 CI</a></li>
+    <li><a href="#s-debug">빌드 디버깅과 번들 분석</a></li>
+    <li><a href="#s-repro">재현 가능한 빌드와 여러 인스턴스</a></li>
+    <li><a href="#s-ops">운영 관점 정리</a></li>
+    <li><a href="#s-errors">오류 메시지 사전</a></li>
+    <li><a href="#s-myths">흔한 오해</a></li>
+    <li><a href="#s-cases">사용 사례로 보기</a></li>
+    <li><a href="#s-lab">실습</a></li>
+    <li><a href="#s-glossary">용어 사전</a></li>
+    <li><a href="#s-quiz">확인 퀴즈</a></li>
+    <li><a href="#s-wrap">정리와 다음 편</a></li>
+  </ol>
+  <div class="tools"><a class="btn" href="fe-build-00-index.html" style="display:block;text-align:center;text-decoration:none;margin-bottom:8px">← 전체 목차</a><button class="btn themeBtn" type="button">라이트 테마로 보기</button></div>
+</nav>
+
+<main>
+<div class="wrap">
+
+<header class="hero">
+  <div class="kicker">프론트엔드 빌드·배포 강의 · 14편 / 26편</div>
+  <h1>빌드 로그 맨 끝의<br><span class="l2">기호 몇 개가</span><br>운영 방식을 말해 줍니다</h1>
+  <p class="lead"><code class="i">next build</code>가 끝나면 라우트 표가 나옵니다. ○, ◐, ƒ 같은 기호는 "이 경로는 CDN에서 바로 나가는가, 서버가 매번 계산하는가"를 알려 줍니다. 13편에서 만든 앱의 라우트 표입니다. Cache Components를 켜고 끄며 같은 앱의 표가 어떻게 바뀌는지, 각 줄이 운영에 무엇을 뜻하는지 눌러 보세요.</p>
+  <div class="meta-row">
+    <span class="pill">선수 지식: 1~13편 (특히 8편, 11편, 13편)</span>
+    <span class="pill">예상 학습 시간: 이론 70분 + 실습 70분</span>
+    <span class="pill">기준일: 2026-11-19</span>
+  </div>
+
+  <div class="rtb" id="rtb">
+    <div class="rtb-top">
+      <label class="tg" id="tgCC"><input type="checkbox" id="optCC" checked> Cache Components 켜기 (16.4 이후 새 앱 기본)</label>
+    </div>
+    <div class="rtb-body">
+      <div class="rtb-log" id="rtbLog"></div>
+      <div class="rtb-info" id="rtbInfo"></div>
+    </div>
+  </div>
+</header>
+
+<!-- 1 -->
+<section class="sec" id="s-start">
+  <div class="sec-head"><span class="num">01</span><h2>이 편에서 얻을 것</h2></div>
+  <p class="sub">8편에서 Vite의 <code class="i">dist</code>를 파일 단위로 해부했습니다. 이번에는 Next.js의 <code class="i">.next</code>를 같은 방식으로 엽니다.</p>
+  <p>Vite의 결과물은 "브라우저로 갈 정적 파일"뿐이었습니다. Next.js의 결과물에는 그 외에 <strong>서버가 실행할 코드, 미리 만든 HTML과 RSC payload, 경로·재검증 정보가 담긴 manifest, 빌드 캐시</strong>가 섞여 있습니다. 무엇을 배포해야 하고, 무엇을 CDN으로 보내고, 무엇은 절대 공개하면 안 되는지 구분하는 것이 이 편의 목표입니다. 15편의 출력 모드(standalone, export)를 이해하는 바탕이기도 합니다.</p>
+  <h3>이 편을 마치면 할 수 있는 것</h3>
+  <ul>
+    <li><code class="i">next build</code>가 거치는 여섯 단계를 설명하고, 오류가 어느 단계에서 났는지 짚습니다.</li>
+    <li>라우트 표의 기호(○ ◐ ƒ ●)와 Revalidate·Expire 열을 읽고, Cache Components 유무에 따른 차이를 압니다.</li>
+    <li><code class="i">.next</code>의 주요 파일·폴더를 "배포 필요 / CDN / 배포 안 함"으로 분류합니다.</li>
+    <li>사전 렌더링 실패를 <code class="i">--debug-prerender</code>와 <code class="i">--debug-build-paths</code>로 추적합니다.</li>
+    <li>빌드 캐시를 CI에서 재사용하고, 여러 인스턴스가 같은 빌드를 쓰도록(BUILD_ID, Server Action 키) 운영합니다.</li>
+  </ul>
+  <div class="note analogy">
+    <span class="lab">비유로 먼저 잡기: 식당 주방의 개점 준비</span>
+    <p>Vite의 빌드는 <strong>도시락 공장</strong>이었습니다. 다 만들어 포장하면 끝이고, 매장(정적 호스팅)은 진열만 합니다. Next.js의 빌드는 <strong>식당의 개점 준비</strong>입니다. 미리 만들어 둘 수 있는 반찬(사전 렌더링 HTML)은 만들어 두고, 주문받으면 조리할 레시피(서버 코드)와 재료 목록(manifest)을 정리하고, 손님 테이블에 바로 낼 것(브라우저용 정적 파일)은 따로 둡니다. 라우트 표는 이 준비 결과를 메뉴판처럼 요약한 것입니다. "이 메뉴는 미리 만들어 둠(○), 이건 반만 미리(◐), 이건 주문 후 조리(ƒ)".</p>
+  </div>
+</section>
+
+<!-- 2 -->
+<section class="sec" id="s-phases">
+  <div class="sec-head"><span class="num">02</span><h2>next build의 여섯 단계</h2></div>
+  <p class="sub">Next.js 공식 문서가 정리한 빌드 단계입니다. 빌드가 실패하면 로그의 마지막 메시지가 어느 단계인지부터 봅니다.</p>
+  <ol class="steps">
+    <li><h4>준비 <span class="eng">Setup</span></h4><p><code class="i">.env</code> 파일을 읽고(9편), <code class="i">next.config</code>를 검증하고, 이번 빌드의 <strong>빌드 ID</strong>를 만듭니다.</p></li>
+    <li><h4>라우트 찾기 <span class="eng">Route discovery</span></h4><p><code class="i">app/</code>(과 <code class="i">pages/</code>)를 훑어 라우트를 찾고, <code class="i">proxy</code>·<code class="i">instrumentation</code> 같은 루트 규약 파일을 감지합니다. 라우트 타입 정의도 생성합니다.</p></li>
+    <li><h4>컴파일 <span class="eng">Compilation</span></h4><p>Turbopack(또는 webpack)이 브라우저·서버(·엣지) 코드를 묶습니다. TS·JSX 변환, 트리 셰이킹, CSS·폰트 최적화(4~8편). 그리고 <strong>타입 검사</strong>를 실행합니다(<code class="i">typescript.ignoreBuildErrors</code>로 끌 수 있지만 권장하지 않음). 린트는 16부터 빌드에서 하지 않습니다.</p></li>
+    <li><h4>정적 분석 <span class="eng">Static analysis</span></h4><p>각 라우트를 사전 렌더링할지 요청 때 렌더링할지 분류하고, <code class="i">generateStaticParams</code> 결과를 모읍니다. Cache Components가 켜져 있으면 <strong>사전 렌더링을 막는 코드</strong>를 검사합니다.</p></li>
+    <li><h4>사전 렌더링 <span class="eng">Prerendering</span></h4><p>정적 페이지와 PPR 틀을 HTML로 만들고, 클라이언트 내비게이션용 RSC payload를 만듭니다. 이 단계에서 <strong>실제로 컴포넌트가 실행</strong>되므로, 데이터 소스 접근 실패나 <code class="i">window</code> 접근 같은 런타임 오류가 여기서 납니다.</p></li>
+    <li><h4>출력 <span class="eng">Output</span></h4><p><code class="i">.next/</code>에 씁니다. <code class="i">output: 'standalone'</code>이면 실행에 필요한 파일만 따로 모으고, <code class="i">output: 'export'</code>면 정적 사이트를 만듭니다(15편). 마지막에 라우트 표를 출력합니다.</p></li>
+  </ol>
+  <div class="note fact"><span class="lab">Vite 빌드와 무엇이 다른가</span><p>Vite는 3단계(컴파일)에서 거의 끝납니다. Next.js는 4·5단계에서 <strong>내 코드를 실제로 실행</strong>합니다. 그래서 "빌드가 데이터베이스·API에 접근해야 하는가", "빌드 환경에 어떤 환경 변수가 있어야 하는가"가 운영 설계 질문이 됩니다(13편 실습 3).</p></div>
+</section>
+
+<!-- 3 -->
+<section class="sec" id="s-table">
+  <div class="sec-head"><span class="num">03</span><h2>라우트 표 읽기</h2></div>
+  <p class="sub">기호의 뜻은 Cache Components 사용 여부에 따라 다릅니다.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>기호</th><th>Cache Components 없이</th><th>Cache Components와 함께</th><th>운영 의미</th></tr></thead>
+    <tbody>
+      <tr><td><strong>○</strong> Static</td><td>경로 전체를 HTML로 사전 렌더링</td><td>경로 전체를 HTML로 사전 렌더링</td><td>서버 계산 없이 응답. CDN 캐시에 가장 유리</td></tr>
+      <tr><td><strong>●</strong> SSG</td><td><code>generateStaticParams</code>로 정한 경로들을 사전 렌더링</td><td>(사용 안 함, 아래 그룹 표시로 대체)</td><td>○와 같음, 경로가 여러 개</td></tr>
+      <tr><td><strong>◐</strong> Partial Prerender</td><td>—</td><td>정적 HTML 틀을 사전 렌더링하고 나머지는 요청 때 스트리밍</td><td>틀은 즉시, 동적 부분만 서버 계산. 스트리밍 프록시 설정 필요(11편)</td></tr>
+      <tr><td><strong>ƒ</strong> Dynamic</td><td>요청 때 렌더링</td><td>빌드가 빈 HTML 사전 렌더링을 허용함 → 요청 때 렌더링</td><td>매 요청 서버 계산. 트래픽 비례 비용</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><strong>Route Handler·Proxy</strong>: 요청에 의존하는 <code class="i">route.ts</code>, <code class="i">proxy</code>, 동적 메타데이터 이미지 등은 ƒ로 표시되고 PPR을 쓰지 않습니다.</li>
+    <li><strong>Revalidate·Expire 열</strong>: 캐시된 함수·컴포넌트가 있는 경로에 표시됩니다. 그 경로 안 캐시들 중 <strong>가장 짧은 값</strong>이 나옵니다. <code class="i">cacheLife</code>를 안 쓰면 <code class="i">default</code> 프로필(재검증 15분)이고, 경로의 기본 만료(<code class="i">expireTime</code>)는 1년입니다.</li>
+    <li><strong>그룹 표시</strong>: <code class="i">/products/[id]</code>처럼 표시 없는 줄 아래에 들여쓴 줄들이 실제 경로와 "목록에 없는 ID용 fallback" 줄입니다. 경로가 많으면 <code class="i">[+N more paths]</code>로 줄여 보여 줍니다.</li>
+  </ul>
+  <div class="note tip"><span class="lab">라우트 표를 운영 문서로 쓰세요</span><p>배포할 때마다 라우트 표를 저장해 두면, "이번 배포에서 정적이던 페이지가 ƒ로 바뀌었다" 같은 변화가 바로 보입니다. 정적이던 페이지가 동적이 되면 서버 부하와 비용이 늘어납니다. 16.4의 <code class="i">ensureStatic</code>은 이런 변화를 빌드 실패로 막는 장치입니다(13편 6절).</p></div>
+</section>
+
+<!-- 4 -->
+<section class="sec" id="s-dir">
+  <div class="sec-head"><span class="num">04</span><h2>.next 폴더 해부</h2></div>
+  <p class="sub">13편 앱을 빌드한 뒤의 <code class="i">.next</code>입니다. 항목을 누르면 역할과 배포 분류가 나옵니다. 정확한 파일 구성은 Next.js 버전·번들러·설정에 따라 조금씩 다릅니다.</p>
+  <div class="dx" id="nx">
+    <div class="dx-body">
+      <div class="dx-tree" id="nxTree"></div>
+      <div class="dx-info" id="nxInfo"></div>
+    </div>
+    <div class="dx-foot">분류: <span class="dep need">배포 필요</span> next start가 읽음 · <span class="dep cdn">CDN</span> /_next/static으로 공개 · <span class="dep no">배포 안 함</span> · <span class="dep opt">상황에 따라</span></div>
+  </div>
+  <div class="note warn"><span class="lab">.next 폴더 자체를 웹으로 공개하지 마세요</span><p>브라우저에 공개되는 것은 <code class="i">.next/static</code>(주소는 <code class="i">/_next/static/…</code>)뿐입니다. 나머지에는 서버 코드, 설정이 풀어 쓰인 <code class="i">required-server-files.json</code>, draft 모드 키가 담긴 <code class="i">prerender-manifest.json</code> 등이 있습니다. 정적 파일을 Nginx·S3로 따로 서비스할 때 <code class="i">.next</code> 전체를 올리는 실수를 하지 않도록 경로를 정확히 지정하세요.</p></div>
+</section>
+
+<!-- 5 -->
+<section class="sec" id="s-prerender">
+  <div class="sec-head"><span class="num">05</span><h2>사전 렌더링 결과물</h2></div>
+  <p class="sub">○·◐ 경로는 빌드 때 만든 결과물이 <code class="i">.next/server/app/</code> 아래에 경로별로 남습니다.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>파일</th><th>내용</th><th>언제 쓰이나</th></tr></thead>
+    <tbody>
+      <tr><td><code>orders.html</code></td><td>사전 렌더링된 HTML (◐면 틀 + fallback)</td><td>첫 방문(문서 요청)</td></tr>
+      <tr><td><code>orders.rsc</code> 등</td><td>RSC payload (서버 컴포넌트 렌더링 결과)</td><td>앱 안에서 링크로 이동할 때, prefetch</td></tr>
+      <tr><td><code>orders.meta</code></td><td>응답 상태·헤더 같은 부가 정보</td><td>서버가 응답을 구성할 때</td></tr>
+    </tbody>
+  </table></div>
+  <ul>
+    <li><strong>재검증된 결과는 어디에?</strong> 실행 중에 재생성된 페이지·캐시는 서버의 캐시 저장소에 저장됩니다. 기본은 서버 디스크와 메모리라서, 컨테이너가 재시작되면 사라지고 인스턴스마다 따로 갖습니다. 여러 인스턴스라면 공유 캐시 핸들러(Redis 등)를 설정합니다(16편).</li>
+    <li><strong>읽기 전용 파일 시스템</strong>: 보안을 위해 컨테이너 루트 파일 시스템을 읽기 전용으로 두는 경우, 캐시를 쓸 경로를 쓰기 가능한 볼륨으로 따로 마운트해야 합니다.</li>
+  </ul>
+</section>
+
+<!-- 6 -->
+<section class="sec" id="s-cache">
+  <div class="sec-head"><span class="num">06</span><h2>빌드 캐시와 CI</h2></div>
+  <p class="sub"><code class="i">.next/cache</code>는 다음 빌드를 빠르게 하는 재료입니다. 배포 대상이 아니라 CI에서 보관할 대상입니다.</p>
+<pre class="code"><span class="c"># GitHub Actions 예 (개념) — 22편에서 전체 파이프라인으로 완성</span>
+- uses: actions/cache@v4
+  with:
+    path: |
+      ~/.local/share/pnpm/store
+      ${{ github.workspace }}/.next/cache
+    key: next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-${{ hashFiles('**/*.ts', '**/*.tsx') }}
+    restore-keys: |
+      next-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}-</pre>
+  <ul>
+    <li>캐시 키에 lockfile 해시를 넣어 의존성이 바뀌면 새 캐시를 쓰게 합니다. Next.js 공식 문서에 CI별 캐시 설정 가이드가 있습니다.</li>
+    <li>16.3에서 Turbopack의 <code class="i">next build</code> 영구 캐시가 실험적으로 추가됐습니다(6편). 켰다면 CI 캐시의 효과가 더 커집니다.</li>
+    <li><strong>이미지에 넣지 않기</strong>: <code class="i">.next/cache</code>와 <code class="i">.next/dev</code>는 수백 MB까지 커질 수 있습니다. Dockerfile·배포 아티팩트에서 제외하세요(15편 standalone은 자동으로 제외).</li>
+    <li><strong>개발과 빌드의 분리</strong>: Next.js 16부터 <code class="i">next dev</code>는 상태를 <code class="i">.next/dev</code>에 따로 둡니다. 개발 서버를 켠 채 빌드해도 서로 망가뜨리지 않습니다.</li>
+  </ul>
+</section>
+
+<!-- 7 -->
+<section class="sec" id="s-debug">
+  <div class="sec-head"><span class="num">07</span><h2>빌드 디버깅과 번들 분석</h2></div>
+  <h3>사전 렌더링이 막혔을 때</h3>
+  <p>Cache Components가 켜져 있으면, 빌드는 모든 페이지가 정적 틀을 만들 수 있는지 검사합니다. <code class="i">params</code>·<code class="i">cookies()</code>·<code class="i">headers()</code>·캐시하지 않은 <code class="i">fetch</code>를 <code class="i">Suspense</code> 밖에서 쓰면 빌드가 실패하고, 오류가 세 가지 해결책을 제시합니다.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>해결책</th><th>방법</th><th>결과 기호</th></tr></thead>
+    <tbody>
+      <tr><td><strong>[stream]</strong></td><td>해당 부분을 <code>&lt;Suspense fallback&gt;</code>으로 감싸거나 <code>loading.tsx</code> 추가</td><td>◐</td></tr>
+      <tr><td><strong>[cache]</strong></td><td>캐시해도 되는 데이터면 <code>"use cache"</code></td><td>○ (경로 값을 알면) 또는 ◐</td></tr>
+      <tr><td><strong>[block]</strong></td><td><code>export const instant = false</code>로 요청 때까지 기다리는 것을 허용</td><td>ƒ</td></tr>
+    </tbody>
+  </table></div>
+<pre class="code"><span class="c"># 기본 빌드는 서버 코드를 압축하고 서버 소스맵을 빼서, 오류 위치가 &lt;html&gt;·&lt;body&gt;로만 나옴</span>
+next build --debug-prerender                                       <span class="c"># 서버 압축 끔, 서버 소스맵 켬, 한 경로 실패로 전체를 멈추지 않음</span>
+next build --debug-prerender --debug-build-paths="app/orders/page.tsx"   <span class="c"># 특정 경로만 빌드</span>
+<span class="c"># ⚠ --debug-prerender로 만든 빌드는 배포하지 말 것 (최적화되지 않음)</span></pre>
+  <div class="note warn"><span class="lab"><code class="i">new Date()</code>와 <code class="i">Math.random()</code>도 막힙니다</span><p>Cache Components에서는 <code class="i">new Date()</code>, <code class="i">Math.random()</code>, <code class="i">crypto.randomUUID()</code> 같은 동기 값도 사전 렌더링 오류를 냅니다. 빌드 때 값이 굳어 버리는 것을 막기 위해서입니다. 9편 실습 5와 11편 실습 2의 "빌드 시각 표시" 페이지가 Cache Components 앱에서 실패하는 이유가 이것입니다. 요청 시점 값이 필요하면 <code class="i">await connection()</code> 이후 Suspense 안에서 쓰거나, 정말 빌드 시각을 원하면 캐시된 함수 안에서 계산합니다.</p></div>
+  <h3>번들 분석기</h3>
+  <ul>
+    <li><strong>Turbopack 번들 분석기</strong>(16.1에서 실험적으로 도입): 라우트별·환경별(클라이언트/서버) 모듈 크기와 import 경로를 대화형으로 보여 줍니다. 16.4에서 라우트 요약, 표 보기, 스냅숏 비교가 추가됐습니다. 명령은 버전에 따라 <code class="i">next experimental-analyze</code>(16.1~16.3)에서 <code class="i">next analyze</code>로 바뀌는 중이니 사용하는 버전의 CLI 문서를 확인하세요. <code class="i">--output</code>을 주면 <code class="i">.next/diagnostics/analyze</code>에 결과를 써서 리팩터링 전후를 비교할 수 있습니다. 빌드 결과물은 만들지 않습니다.</li>
+  <li><strong>webpack으로 빌드한다면</strong>: <code class="i">@next/bundle-analyzer</code> 플러그인.</li>
+  <li><strong>무엇을 보나</strong>: 8편 10절의 표 그대로입니다. 여기에 Next.js 특유의 질문이 하나 더 있습니다. "이 큰 라이브러리를 정말 클라이언트 컴포넌트에서 써야 하나, 서버 컴포넌트로 옮길 수 없나?"(13편 실습 4)</li>
+  </ul>
+</section>
+
+<!-- 8 -->
+<section class="sec" id="s-repro">
+  <div class="sec-head"><span class="num">08</span><h2>재현 가능한 빌드와 여러 인스턴스</h2></div>
+  <p class="sub">서버를 여러 대 띄울 때, 각 서버가 <strong>같은 빌드</strong>를 실행하고 있어야 합니다. 그렇지 않으면 미묘한 오류가 납니다.</p>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>빌드마다 달라지는 것</th><th>어긋나면</th><th>대응</th></tr></thead>
+    <tbody>
+      <tr><td><strong>빌드 ID</strong> (<code>BUILD_ID</code>)</td><td>서버마다 다른 빌드의 정적 파일 경로를 기대해 404·버전 불일치</td><td><code>generateBuildId</code>로 Git 커밋 해시 등 고정값 사용</td></tr>
+      <tr><td><strong>Server Action 식별자·암호화 키</strong></td><td><code>Failed to find Server Action</code> 오류 (다른 배포의 버튼이 보낸 요청)</td><td>한 번 빌드한 결과물을 모든 인스턴스에 배포. 빌드를 나눠야 한다면 <code>NEXT_SERVER_ACTIONS_ENCRYPTION_KEY</code> 고정</td></tr>
+      <tr><td><strong>draft 모드 키</strong></td><td>미리보기 모드 쿠키가 다른 인스턴스에서 무효</td><td>같은 빌드 결과물 사용</td></tr>
+      <tr><td><strong>청크 파일 이름</strong></td><td>배포 직후 옛 HTML이 지워진 청크를 요청 → <code>ChunkLoadError</code></td><td>옛 <code>/_next/static</code> 유지 (12편 8절과 같은 원리)</td></tr>
+    </tbody>
+  </table></div>
+  <div class="note tip"><span class="lab">결론은 9편과 같습니다: 빌드 한 번, 배포 여러 번</span><p>CI에서 한 번 빌드한 이미지를 모든 인스턴스·모든 환경에 배포하면 위 문제가 대부분 사라집니다. "각 서버에서 git pull 후 빌드"하는 운영 방식은 이 표의 문제를 모두 겪게 됩니다. 2026년 Next.js 커뮤니티에서도 재현 가능한 빌드(같은 소스 → 같은 결과물)를 위한 개선 논의가 이어지고 있습니다.</p></div>
+</section>
+
+<!-- 9 -->
+<section class="sec" id="s-ops">
+  <div class="sec-head"><span class="num">09</span><h2>운영 관점 정리</h2></div>
+  <div class="tbl-wrap"><table>
+    <thead><tr><th>질문</th><th>답</th></tr></thead>
+    <tbody>
+      <tr><td><code>next start</code>로 띄우려면 무엇이 필요한가</td><td><code>.next</code>(cache·dev·diagnostics 제외), <code>node_modules</code>(운영 의존성), <code>package.json</code>, <code>public</code>, <code>next.config</code>. 15편의 standalone은 이것을 최소한으로 줄여 줌</td></tr>
+      <tr><td>CDN에 무엇을 맡기나</td><td><code>/_next/static/*</code>(해시 파일, 긴 캐시)와 <code>public</code>. HTML·RSC 응답은 Next.js 서버가 정한 캐시 헤더를 따름</td></tr>
+      <tr><td>무엇을 비밀로 다루나</td><td><code>.next/server</code>, <code>required-server-files.json</code>(설정이 풀어 쓰임 → <code>next.config</code>에 비밀값을 직접 넣지 말 것), <code>prerender-manifest.json</code>(draft 모드 키)</td></tr>
+      <tr><td>빌드 환경에 무엇이 필요한가</td><td>사전 렌더링이 쓰는 데이터 소스 접근, 빌드 타임 환경 변수(9편), 충분한 메모리</td></tr>
+      <tr><td>배포마다 확인할 것</td><td>라우트 표 변화(정적→동적), 번들 크기 변화, 빌드 ID, 옛 정적 파일 유지</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<!-- 10 -->
+<section class="sec" id="s-errors">
+  <div class="sec-head"><span class="num">10</span><h2>오류 메시지 사전</h2></div>
+  <p class="sub">next build와 그 결과물을 운영할 때 자주 만나는 오류입니다.</p>
+  <input type="search" class="gsearch" id="esearch" placeholder="예: prerender, Server Action, ChunkLoadError, BUILD_ID" aria-label="오류 검색">
+  <div class="errs" id="errs"></div>
+</section>
+
+<!-- 11 -->
+<section class="sec" id="s-myths">
+  <div class="sec-head"><span class="num">11</span><h2>흔한 오해</h2></div>
+  <p class="sub">카드를 눌러 사실을 확인하세요.</p>
+  <div class="myths" id="myths"></div>
+</section>
+
+<!-- 12 -->
+<section class="sec" id="s-cases">
+  <div class="sec-head"><span class="num">12</span><h2>사용 사례로 보기</h2></div>
+  <p class="sub">Next.js 빌드 결과물을 다루며 실제로 만나는 다섯 장면입니다.</p>
+  <div class="case-pick" id="casePick"></div>
+  <div class="case-card" id="caseCard"></div>
+</section>
+
+<!-- 13 -->
+<section class="sec" id="s-lab">
+  <div class="sec-head"><span class="num">13</span><h2>실습</h2></div>
+  <p class="sub">13편의 <code class="i">~/fe-lab/13-next</code>(태그 <code class="i">ep13-next</code>)를 빌드하고 결과물을 엽니다. 10편의 목 API가 떠 있어야 합니다: <code class="i">(cd ~/fe-lab/fe-build-lab &amp;&amp; pnpm mock) &amp;</code></p>
+
+  <div class="labbox">
+    <header><span class="ln">실습 1</span><h4>빌드 로그 저장하고 라우트 표 읽기</h4><span class="tm">약 10분</span></header>
+    <div class="lb">
+<pre class="code">cd ~/fe-lab/13-next
+git switch -c ep14-build
+rm -rf .next
+pnpm build 2&gt;&amp;1 | tee build-1.log
+sed -n '/Route (app)/,$p' build-1.log</pre>
+      <label class="check"><input type="checkbox" data-k="l1a"> 각 경로의 기호를 맨 위 시뮬레이터(Cache Components 켬)와 대응시켰다</label>
+      <label class="check"><input type="checkbox" data-k="l1b"> /orders 줄의 Revalidate·Expire 값이 <code class="i">cacheLife('minutes')</code>에서 온 것임을 확인했다</label>
+      <div class="obs"><b>관찰 포인트</b> 이 로그 파일을 배포 기록으로 남기는 습관을 들이면, 다음 배포에서 정적이던 경로가 동적으로 바뀌었는지 <code class="i">diff</code>로 바로 확인할 수 있습니다.</div>
+    </div>
+  </div>
+
+  <div class="labbox">
+    <header><span class="ln">실습 2</span><h4>.next를 열어 보기</h4><span class="tm">약 20분</span></header>
+    <div class="lb">
+<pre class="code">ls -la .next
+cat .next/BUILD_ID; echo
+du -sh .next/* 2&gt;/dev/null | sort -h               <span class="c"># 무엇이 큰가 (cache가 클 수 있음)</span>
+ls .next/static .next/static/chunks | head
+find .next/server/app -maxdepth 1 -name 'orders*'  <span class="c"># 사전 렌더링 결과 (.html, .rsc, .meta 등)</span>
+head -c 600 "$(find .next/server/app -maxdepth 1 -name 'orders.html' | head -n1)"; echo
+node -e "const m=require('./.next/prerender-manifest.json'); console.log(Object.keys(m)); console.log(Object.keys(m.routes||{}))"
+node -e "const r=require('./.next/routes-manifest.json'); console.log(Object.keys(r))"</pre>
+      <label class="check"><input type="checkbox" data-k="l2a"> /orders의 HTML 틀에 "사용자 확인 중…" fallback이 들어 있고 인사말은 없는 것을 확인했다 (◐의 뜻)</label>
+      <label class="check"><input type="checkbox" data-k="l2b"> 4절 탐험기의 분류대로 각 폴더를 "배포 필요 / CDN / 배포 안 함"으로 나눠 적었다</label>
+      <div class="obs"><b>관찰 포인트</b> <code class="i">prerender-manifest.json</code>의 최상위 키에 미리보기(draft) 관련 항목이 보이면, 이 파일을 공개하면 안 되는 이유를 확인한 것입니다. 파일 이름·구성은 버전에 따라 다를 수 있으니, 없는 파일은 <code class="i">find .next -name '*manifest*'</code>로 찾아보세요.</div>
+    </div>
+  </div>
+
+  <div class="labbox">
+    <header><span class="ln">실습 3</span><h4>사전 렌더링을 막아 보고 세 가지로 고치기</h4><span class="tm">약 20분</span></header>
+    <div class="lb">
+      <p><code class="i">app/orders/page.tsx</code>의 <code class="i">OrdersPage</code> 맨 위에 다음 한 줄을 넣어, Suspense 밖에서 쿠키를 읽게 만듭니다.</p>
+<pre class="code"><span class="k">const</span> theme = (<span class="k">await</span> cookies()).get(<span class="s">'theme'</span>)?.value   <span class="c">// ⚠ Suspense 밖의 요청 정보</span></pre>
+<pre class="code">pnpm build                     <span class="c"># → Route "/orders": … encountered uncached or runtime data during prerendering.</span>
+pnpm next build --debug-prerender --debug-build-paths="app/orders/page.tsx"   <span class="c"># 정확한 줄 번호 확인</span></pre>
+      <p>이제 오류가 제시한 세 가지 방법을 차례로 적용하고, 매번 라우트 표의 /orders 기호를 기록합니다.</p>
+      <ol>
+        <li><strong>[stream]</strong>: 그 줄을 지우고, 테마를 쓰는 부분을 별도 컴포넌트로 만들어 <code class="i">&lt;Suspense&gt;</code> 안에 둡니다 → ◐</li>
+        <li><strong>[block]</strong>: 원래 줄을 두고 파일에 <code class="i">export const instant = false</code> 추가 → ƒ</li>
+        <li>원래 상태(줄 삭제, instant 삭제)로 되돌려 ◐ 확인</li>
+      </ol>
+      <label class="check"><input type="checkbox" data-k="l3a"> 같은 페이지가 코드 위치에 따라 ◐와 ƒ로 바뀌는 것을 확인했다</label>
+      <label class="check"><input type="checkbox" data-k="l3b"> <code class="i">--debug-prerender</code> 빌드는 배포하면 안 되는 이유를 설명할 수 있다</label>
+    </div>
+  </div>
+
+  <div class="labbox">
+    <header><span class="ln">실습 4</span><h4>번들 분석기 돌리기</h4><span class="tm">약 10분</span></header>
+    <div class="lb">
+<pre class="code">pnpm next --help | grep -i analyze           <span class="c"># 이 버전의 분석 명령 이름 확인</span>
+pnpm next analyze                            <span class="c"># 16.4 계열 (없으면 아래)</span>
+pnpm next experimental-analyze               <span class="c"># 16.1~16.3 계열</span>
+<span class="c"># 브라우저 UI에서 /orders 경로, Client 환경으로 필터 → AddToCart가 보이고, server-heavy는 Client에 없음</span>
+pnpm next analyze --output 2&gt;/dev/null || pnpm next experimental-analyze --output
+ls .next/diagnostics/analyze | head</pre>
+      <label class="check"><input type="checkbox" data-k="l4a"> 클라이언트 묶음과 서버 묶음에 각각 무엇이 있는지 분석기에서 확인했다</label>
+    </div>
+  </div>
+
+  <div class="labbox">
+    <header><span class="ln">실습 5</span><h4>빌드 ID 고정과 빌드 캐시 효과</h4><span class="tm">약 10분</span></header>
+    <div class="lb">
+      <p><code class="i">next.config.ts</code>의 설정 객체에 다음을 추가합니다.</p>
+<pre class="code">generateBuildId: <span class="k">async</span> () =&gt; process.env.GIT_SHA ?? <span class="s">'local'</span>,</pre>
+<pre class="code">GIT_SHA=$(git rev-parse --short HEAD) pnpm build &gt; /dev/null &amp;&amp; cat .next/BUILD_ID; echo
+ls .next/static | grep "$(git rev-parse --short HEAD)"       <span class="c"># 정적 폴더 이름에도 반영</span>
+
+rm -rf .next &amp;&amp; time pnpm build &gt; /dev/null                  <span class="c"># 캐시 없이</span>
+time pnpm build &gt; /dev/null                                   <span class="c"># .next/cache 있는 상태</span></pre>
+      <label class="check"><input type="checkbox" data-k="l5a"> 빌드 ID가 커밋 해시로 고정되는 것을 확인했다</label>
+      <label class="check"><input type="checkbox" data-k="l5b"> 캐시 유무에 따른 빌드 시간 차이를 기록했다 (작은 앱이라 차이가 작을 수 있음)</label>
+    </div>
+  </div>
+
+  <div class="labbox">
+    <header><span class="ln">정리</span><h4>커밋</h4><span class="tm">2분</span></header>
+    <div class="lb">
+<pre class="code">git add next.config.ts app &amp;&amp; git commit -m "chore: generateBuildId 고정" &amp;&amp; git tag ep14-build
+echo "build-*.log" &gt;&gt; .gitignore</pre>
+      <label class="check"><input type="checkbox" data-k="l6a"> 커밋했다 (15편에서 이 앱을 세 가지 출력 모드로 빌드)</label>
+    </div>
+  </div>
+
+  <div class="labbox">
+    <header><span class="ln">과제</span><h4>배포 아티팩트 명세서</h4><span class="tm">약 15분</span></header>
+    <div class="lb">
+      <p>이 앱을 컨테이너로 운영한다고 가정하고, "이미지에 넣을 것 / CDN으로 보낼 것 / 넣지 않을 것 / 비밀로 다룰 것"을 파일·폴더 단위로 표로 정리하세요. 빌드 환경에 필요한 네트워크 접근과 환경 변수도 함께 적으세요.</p>
+      <label class="check"><input type="checkbox" data-k="l7a"> 명세서를 작성했다</label>
+    </div>
+  </div>
+</section>
+
+<!-- 14 -->
+<section class="sec" id="s-glossary">
+  <div class="sec-head"><span class="num">14</span><h2>용어 사전</h2></div>
+  <p class="sub">이 편에서 새로 나온 용어 중심입니다.</p>
+  <input type="search" class="gsearch" id="gsearch" placeholder="예: manifest, BUILD_ID, ◐" aria-label="용어 검색">
+  <div class="gloss" id="gloss"></div>
+</section>
+
+<!-- 15 -->
+<section class="sec" id="s-quiz">
+  <div class="sec-head"><span class="num">15</span><h2>확인 퀴즈</h2></div>
+  <p class="sub">10문제입니다. 답을 고르면 바로 해설이 나옵니다.</p>
+  <div class="quiz" id="quiz"></div>
+  <div class="score" id="qScore">0 / 10 정답</div>
+</section>
+
+<!-- 16 -->
+<section class="sec" id="s-wrap">
+  <div class="sec-head"><span class="num">16</span><h2>정리와 다음 편</h2></div>
+  <h3>이 편의 핵심 다섯 문장</h3>
+  <ol class="sum">
+    <li><code class="i">next build</code>는 준비·라우트 찾기·컴파일(타입 검사 포함)·정적 분석·사전 렌더링·출력의 여섯 단계이며, 사전 렌더링 단계에서 내 코드가 실제로 실행됩니다.</li>
+    <li>라우트 표의 ○는 전체 사전 렌더링, ◐는 정적 틀 + 요청 때 스트리밍(Cache Components), ƒ는 요청 때 렌더링, ●는 generateStaticParams 경로입니다. Revalidate·Expire는 가장 짧은 캐시 값입니다.</li>
+    <li><code class="i">.next/static</code>만 공개(CDN)하고, server·manifest·required-server-files는 서버만 읽으며, cache·dev·diagnostics는 배포하지 않습니다.</li>
+    <li>사전 렌더링이 막히면 [stream] Suspense, [cache] "use cache", [block] instant = false 중 고르고, <code class="i">--debug-prerender</code>로 위치를 찾되 그 빌드는 배포하지 않습니다.</li>
+    <li>여러 인스턴스는 같은 빌드를 써야 합니다. 빌드 ID 고정, Server Action 키, 옛 정적 파일 유지, 그리고 무엇보다 "빌드 한 번, 배포 여러 번".</li>
+  </ol>
+  <h3>이 편의 기준 사실 (2026-11-19 확인)</h3>
+  <div class="tbl-wrap"><table class="ver">
+    <thead><tr><th>항목</th><th>내용</th></tr></thead>
+    <tbody>
+      <tr><td>빌드 단계</td><td>Next.js 공식 Building 가이드(2026-11-06 갱신): Setup → Route discovery → Compilation → Static analysis → Prerendering → Output. 빌드가 타입 검사 수행</td></tr>
+      <tr><td>라우트 표</td><td>Cache Components 없이: ○ ● ƒ / 함께: ○ ◐ ƒ. Revalidate·Expire 열, 기본 use cache 재검증 15분, 기본 expireTime 1년</td></tr>
+      <tr><td>디버깅</td><td><code>--debug-prerender</code>, <code>--debug-build-paths</code>, <code>export const instant = false</code></td></tr>
+      <tr><td>번들 분석기</td><td>Turbopack용 16.1 실험적 도입, 16.4 기능 확장(스냅숏 비교 등), 출력 <code>.next/diagnostics/analyze</code>. 명령 이름은 버전별 CLI 문서 확인</td></tr>
+      <tr><td>개발 상태 분리</td><td>Next.js 16부터 <code>next dev</code> 상태는 <code>.next/dev</code></td></tr>
+    </tbody>
+  </table></div>
+  <h3>참고 자료</h3>
+  <ul class="refs">
+    <li><a href="https://nextjs.org/docs/app/guides/building" target="_blank" rel="noopener">Next.js: Building your application</a></li>
+    <li><a href="https://nextjs.org/docs/app/api-reference/cli/next" target="_blank" rel="noopener">Next.js CLI</a></li>
+    <li><a href="https://nextjs.org/docs/app/guides/package-bundling" target="_blank" rel="noopener">Next.js: 패키지 번들링과 분석기</a></li>
+    <li><a href="https://nextjs.org/docs/app/guides/ci-build-caching" target="_blank" rel="noopener">Next.js: CI 빌드 캐시</a></li>
+    <li><a href="https://nextjs.org/docs/app/api-reference/config/next-config-js/generateBuildId" target="_blank" rel="noopener">Next.js: generateBuildId</a></li>
+    <li><a href="https://nextjs.org/docs/app/guides/self-hosting" target="_blank" rel="noopener">Next.js: 자체 호스팅</a></li>
+    <li><a href="https://nextjs.org/docs/app/guides/incremental-static-regeneration-cache-components" target="_blank" rel="noopener">Next.js: ISR with Cache Components</a></li>
+  </ul>
+  <div class="nextep">
+    <div class="nl">다음 편 · Level 3</div>
+    <h3>15편. 출력 모드 세 가지</h3>
+    <p>같은 앱을 <code class="i">next start</code>(기본), <code class="i">output: 'standalone'</code>(컨테이너용 최소 서버), <code class="i">output: 'export'</code>(정적 사이트) 세 가지로 빌드해 크기·기능·배포 방식을 비교합니다. 정적 export에서 쓸 수 없는 기능 목록과, 12편의 정적 배포로 되돌아가는 길도 정리합니다.</p>
+  </div>
+  <footer>프론트엔드 빌드·배포 강의 시리즈 · 14편 / 26편 · 내용 검증 기준일 2026-11-19 · .next 내부 구조와 파일 이름은 Next.js 버전·번들러에 따라 달라질 수 있습니다.</footer>
+</section>
+
+</div>
+</main>
+</div>
+
+<script>
+(function(){
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  var root = document.documentElement;
+  function setTheme(t){
+    root.setAttribute('data-theme', t);
+    document.querySelectorAll('.themeBtn').forEach(function(b){ var full = b.closest('nav') !== null; b.textContent = t === 'dark' ? (full ? '라이트 테마로 보기' : '라이트') : (full ? '다크 테마로 보기' : '다크'); });
+    try{ localStorage.setItem('fe-build-theme', t); }catch(e){}
+  }
+  var saved = null; try{ saved = localStorage.getItem('fe-build-theme'); }catch(e){}
+  setTheme(saved === 'light' ? 'light' : 'dark');
+  document.querySelectorAll('.themeBtn').forEach(function(b){ b.addEventListener('click', function(){ setTheme(root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); }); });
+  var toc = document.getElementById('toc'), tocBtn = document.getElementById('tocBtn');
+  tocBtn.addEventListener('click', function(){ var o = toc.classList.toggle('open'); tocBtn.setAttribute('aria-expanded', o); tocBtn.textContent = o ? '닫기' : '목차'; });
+  toc.querySelectorAll('a').forEach(function(a){ a.addEventListener('click', function(){ if (toc.classList.contains('open')){ toc.classList.remove('open'); tocBtn.textContent='목차'; tocBtn.setAttribute('aria-expanded', false); } }); });
+  var bar = document.getElementById('progress');
+  window.addEventListener('scroll', function(){ var h = document.documentElement; bar.style.width = (Math.min(1, Math.max(0, h.scrollTop / (h.scrollHeight - h.clientHeight))) * 100) + '%'; }, {passive:true});
+  var links = {}; toc.querySelectorAll('a').forEach(function(a){ links[a.getAttribute('href').slice(1)] = a; });
+  var io = new IntersectionObserver(function(ents){ ents.forEach(function(en){ if (en.isIntersecting){ Object.keys(links).forEach(function(k){ links[k].classList.remove('active'); }); if (links[en.target.id]) links[en.target.id].classList.add('active'); } }); }, {rootMargin:'-30% 0px -60% 0px'});
+  document.querySelectorAll('section.sec').forEach(function(s){ io.observe(s); });
+  document.querySelectorAll('pre.code').forEach(function(pre){
+    var b = document.createElement('button'); b.className='copy'; b.type='button'; b.textContent='복사';
+    b.addEventListener('click', function(){ var c = pre.cloneNode(true); c.querySelectorAll('.copy').forEach(function(x){ x.remove(); }); (navigator.clipboard ? navigator.clipboard.writeText(c.textContent) : Promise.reject()).then(function(){ b.textContent='복사됨'; setTimeout(function(){ b.textContent='복사'; },1400); }, function(){ b.textContent='선택 후 복사'; }); });
+    pre.appendChild(b);
+  });
+
+  /* ---------- route table reader ---------- */
+  var SYMCLS = {'○':'sym-o', '◐':'sym-p', 'ƒ':'sym-f', '●':'sym-s'};
+  var ROWS = {
+    on: [
+      {p:'┌ ', s:'○', r:'/', k:'home'}, {p:'├ ', s:'○', r:'/_not-found', k:'nf'}, {p:'├ ', s:'○', r:'/about', k:'about'},
+      {p:'├ ', s:'ƒ', r:'/api/health', k:'api'}, {p:'├ ', s:'◐', r:'/orders', k:'orders', rv:'1m', ex:'1h'},
+      {p:'└   ', s:'', r:'/orders/[id]', k:'group'}, {p:'  ├ ', s:'◐', r:'/orders/[id]', k:'fallback'},
+      {p:'  ├ ', s:'○', r:'/orders/1001', k:'oid', rv:'1m', ex:'1h'}, {p:'  └ ', s:'○', r:'/orders/1002', k:'oid', rv:'1m', ex:'1h'},
+      {p:'', s:'ƒ', r:'Proxy (Middleware)', k:'proxy'}
+    ],
+    off: [
+      {p:'┌ ', s:'○', r:'/', k:'home'}, {p:'├ ', s:'○', r:'/_not-found', k:'nf'}, {p:'├ ', s:'○', r:'/about', k:'about'},
+      {p:'├ ', s:'ƒ', r:'/api/health', k:'api'}, {p:'├ ', s:'ƒ', r:'/orders', k:'ordersOff'},
+      {p:'└ ', s:'●', r:'/orders/[id]', k:'ssgOff'}, {p:'    ├ ', s:'', r:'/orders/1001', k:'ssgOff'}, {p:'    └ ', s:'', r:'/orders/1002', k:'ssgOff'},
+      {p:'', s:'ƒ', r:'Proxy (Middleware)', k:'proxy'}
+    ]
+  };
+  var LEG = {on:['○  (Static)             prerendered as static content','◐  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content','ƒ  (Dynamic)            server-rendered on demand'],
+             off:['○  (Static)   prerendered as static content','●  (SSG)      prerendered as static HTML (uses generateStaticParams)','ƒ  (Dynamic)  server-rendered on demand']};
+  var INFO = {
+    home:['○ Static','경로 전체가 빌드 때 HTML로 만들어졌습니다.','.next/server/app/ 아래 index.html·RSC payload','서버는 저장된 결과를 그대로 보냄 (계산 없음)','CDN 캐시에 가장 유리. 이 경로가 ƒ로 바뀌면 비용이 늘어남'],
+    nf:['○ Static','없는 주소용 화면(not-found)도 미리 만들어 둡니다. App Router 경로를 고르면 항상 함께 나옵니다.','_not-found 사전 렌더링 결과','404 상태 코드와 함께 저장된 화면','12편 SPA와 달리 진짜 404 상태 코드'],
+    about:['○ Static','데이터·요청 정보를 쓰지 않는 페이지라 전체가 정적입니다.','about.html 등','계산 없음','콘텐츠가 바뀌면 재빌드 또는 재검증 필요'],
+    api:['ƒ Dynamic (Route Handler)','요청에 의존하는 route.ts는 항상 요청 때 실행되고 PPR을 쓰지 않습니다.','.next/server/app/api/health/route.js','매 요청 서버 코드 실행','헬스 체크 경로로 쓰면 로드밸런서·쿠버네티스 probe가 자주 부름 → 가볍게'],
+    orders:['◐ Partial Prerender','정적 틀(제목, 캐시된 주문 목록, "사용자 확인 중…" fallback)은 빌드 때 만들고, 쿠키를 읽는 인사말만 요청 때 계산해 스트리밍합니다. Revalidate 1m · Expire 1h는 cacheLife(\'minutes\')에서 온 값입니다.','orders.html(틀), RSC payload, 메타 정보','틀은 즉시 전송, Suspense 안 Greeting만 계산','스트리밍 경로이므로 앞단 프록시 버퍼링 끄기(11편 7절). 1분마다 주문 목록 캐시 재검증'],
+    group:['(그룹 표시)','기호가 없는 줄은 /orders/[id] 동적 경로의 결과들을 묶는 제목입니다. 아래 들여쓴 줄이 실제 결과입니다.','—','—','경로가 많으면 [+N more paths]로 줄여 표시'],
+    fallback:['◐ fallback','generateStaticParams가 돌려주지 않은 ID(예: /orders/9999)를 위한 틀입니다. 첫 방문 때 loading 화면을 즉시 보여 주고, 서버가 그 ID의 페이지를 만들어 ISR 캐시에 저장합니다.','[id] 틀 HTML','첫 요청: fallback 즉시 + 서버 렌더링 → 캐시 저장, 이후: 완성 페이지','캐시가 서버 디스크·메모리에 쌓임 → 여러 인스턴스면 공유 캐시 필요(16편)'],
+    oid:['○ Static (캐시된 데이터)','ID를 빌드 때 알고(generateStaticParams), 데이터도 "use cache"라서 페이지 전체를 사전 렌더링했습니다.','orders/1001.html 등','계산 없음, 1분 뒤 재검증','데이터 갱신 주기는 Revalidate 열로 확인'],
+    proxy:['ƒ Proxy','proxy.ts는 모든(matcher에 맞는) 요청 앞에서 실행됩니다.','.next/server 아래 proxy 관련 묶음과 manifest','매 요청 실행 (정적 경로도 이것을 먼저 거침)','무거운 로직을 넣으면 모든 페이지가 느려짐. 인증 확인 정도로 가볍게'],
+    ordersOff:['ƒ Dynamic','Cache Components 없이 쿠키를 읽으면 경로 전체가 동적이 됩니다. 정적 틀 없이 매 요청 전체를 서버에서 렌더링합니다. (이 표는 같은 기능을 옛 방식으로 작성했다고 가정)','HTML 사전 렌더링 없음','매 요청 전체 렌더링 (스트리밍은 가능)','◐에 비해 서버 계산·지연이 큼. 이것이 Cache Components가 해결하려는 지점'],
+    ssgOff:['● SSG','generateStaticParams로 받은 ID들을 빌드 때 HTML로 만들었습니다. 들여쓴 줄이 실제 경로입니다.','orders/1001.html 등','계산 없음','목록에 없는 ID는 요청 때 렌더링(설정에 따라 404)']
+  };
+  var optCC = document.getElementById('optCC'), logEl = document.getElementById('rtbLog'), infoEl = document.getElementById('rtbInfo'), curK = 'orders';
+  function drawRT(){
+    var on = optCC.checked, rows = ROWS[on ? 'on' : 'off'];
+    document.getElementById('tgCC').classList.toggle('on', on);
+    if (!rows.some(function(r){ return r.k === curK; })) curK = on ? 'orders' : 'ordersOff';
+    logEl.innerHTML = '<div class="hd">Route (app)'+(on ? '                       Revalidate  Expire' : '')+'</div>';
+    rows.forEach(function(r){
+      var b = document.createElement('button'); b.type='button'; b.className='rrow' + (r.k===curK ? ' on' : '');
+      b.innerHTML = '<span>'+esc(r.p)+(r.s ? '<span class="'+SYMCLS[r.s]+'">'+r.s+'</span> ' : '')+esc(r.r)+'</span><span class="cols">'+(r.rv||'')+'</span><span class="cols">'+(r.ex||'')+'</span>';
+      b.addEventListener('click', function(){ curK = r.k; drawRT(); });
+      logEl.appendChild(b);
+    });
+    var lg = document.createElement('div'); lg.className='hd'; lg.style.marginTop='10px'; lg.textContent = LEG[on ? 'on' : 'off'].join('\n'); logEl.appendChild(lg);
+    var i = INFO[curK];
+    infoEl.innerHTML = '<h4></h4><div class="sy"></div><p></p><div class="rtb-kv"><div><b>.next에 남는 것</b><span class="a1"></span></div><div><b>요청이 오면</b><span class="a2"></span></div><div><b>운영 메모</b><span class="a3"></span></div></div>';
+    var row = rows.filter(function(r){ return r.k===curK; })[0];
+    infoEl.querySelector('h4').textContent = row ? row.r : '';
+    infoEl.querySelector('.sy').textContent = i[0];
+    infoEl.querySelector('p').textContent = i[1];
+    infoEl.querySelector('.a1').textContent = i[2]; infoEl.querySelector('.a2').textContent = i[3]; infoEl.querySelector('.a3').textContent = i[4];
+  }
+  optCC.addEventListener('change', drawRT);
+  drawRT();
+
+  /* ---------- .next explorer ---------- */
+  var DEPL = {need:['need','배포 필요'], cdn:['cdn','CDN'], no:['no','배포 안 함'], opt:['opt','상황에 따라']};
+  var NX = [
+    {dir:'.next/'},
+    {n:'BUILD_ID', d:'need', what:'이번 빌드의 식별자. 정적 파일 경로(/_next/static/&lt;BUILD_ID&gt;/)와 캐시 구분에 쓰입니다. 기본은 무작위 값이라 같은 소스도 빌드마다 다릅니다.', ops:'여러 인스턴스가 같은 값을 갖도록 한 번 빌드한 결과물을 배포하거나 generateBuildId로 고정(8절).'},
+    {n:'build-manifest.json 등', d:'need', what:'어떤 경로가 어떤 브라우저 청크를 필요로 하는지 적은 목록. 서버가 HTML에 넣을 script·preload 태그를 정할 때 읽습니다.', ops:'직접 고칠 일은 없지만, 없으면 서버가 뜨지 않습니다.'},
+    {n:'routes-manifest.json', d:'need', what:'라우트 목록, 동적 경로 패턴, next.config의 redirects·rewrites·headers가 정리된 파일.', ops:'플랫폼·어댑터가 라우팅 규칙을 읽어 가는 파일이기도 합니다(17편).'},
+    {n:'prerender-manifest.json', d:'need', sec:true, what:'사전 렌더링된 경로와 재검증 설정, 그리고 draft(미리보기) 모드용 키가 들어 있습니다.', ops:'공개 금지. 빌드마다 키가 달라지므로 인스턴스 간 일관성을 위해 같은 빌드 결과물 사용.'},
+    {n:'required-server-files.json', d:'need', sec:true, what:'서버 실행에 필요한 파일 목록과 <strong>해석이 끝난 next.config 전체</strong>가 들어 있습니다(standalone의 server.js에도 같은 설정이 들어감).', ops:'next.config에 비밀값을 직접 쓰면 이 파일에 평문으로 남습니다. 비밀값은 런타임 환경 변수로(9편).'},
+    {dir:'.next/server/'},
+    {n:'server/app/', d:'need', what:'경로별 서버 코드와 사전 렌더링 결과(HTML 틀, RSC payload, 메타 정보). 13편 실습 4의 SERVER_ONLY_MARKER가 여기 있었습니다.', ops:'공개 금지. 서버만 읽습니다.'},
+    {n:'server/chunks/', d:'need', what:'여러 경로가 공유하는 서버 코드 묶음(Turbopack 출력).', ops:'—'},
+    {n:'server-reference-manifest.json', d:'need', sec:true, what:'Server Functions(\'use server\')의 식별자 목록. 브라우저가 보내는 요청의 ID를 실제 함수에 연결합니다.', ops:'빌드마다 ID·암호화 키가 달라질 수 있어, 서로 다른 빌드가 섞이면 "Failed to find Server Action" 오류(8절).'},
+    {n:'proxy·middleware 관련 manifest', d:'need', what:'proxy.ts의 matcher와 묶음 위치. 파일 이름은 버전에 따라 middleware-manifest 등으로 남아 있을 수 있습니다.', ops:'—'},
+    {dir:'.next/static/  →  /_next/static/'},
+    {n:'static/chunks/', d:'cdn', what:'브라우저용 JS 청크(클라이언트 컴포넌트, 라우터 런타임). 16.4부터 Turbopack 런타임은 경로 간 공유 청크 하나로.', ops:'이름에 해시가 있어 1년 immutable 캐시. 옛 청크를 바로 지우면 ChunkLoadError(12편 8절).'},
+    {n:'static/css/ · static/media/', d:'cdn', what:'추출·압축된 CSS, 폰트·이미지 등 import한 에셋(8편).', ops:'chunks와 같은 캐시 정책.'},
+    {n:'static/&lt;BUILD_ID&gt;/', d:'cdn', what:'이 빌드의 클라이언트용 빌드 manifest. 폴더 이름이 BUILD_ID입니다(실습 5).', ops:'빌드마다 새 폴더가 생기므로 옛 폴더를 일정 기간 유지.'},
+    {dir:'배포하지 않는 것'},
+    {n:'cache/', d:'no', what:'빌드 캐시(Turbopack, 이미지 최적화 결과 등). 다음 빌드를 빠르게 합니다. 실행 중 캐시도 기본적으로 디스크를 쓸 수 있습니다.', ops:'CI 캐시로 보관(6절). 이미지에는 넣지 않음. 런타임 캐시 경로는 쓰기 가능해야 함.'},
+    {n:'dev/', d:'no', what:'Next.js 16부터 next dev의 상태와 증분 캐시가 여기 따로 저장됩니다.', ops:'절대 배포하지 않음. .dockerignore에 .next 전체를 넣고 이미지 안에서 빌드하는 것이 가장 깔끔.'},
+    {n:'diagnostics/', d:'no', what:'번들 분석기 출력(--output) 등 진단 결과.', ops:'리팩터링 전후 비교용으로 복사해 두기.'},
+    {n:'trace · types/', d:'no', what:'빌드 추적 정보와 라우트 타입 정의.', ops:'빌드 성능 분석 때만 사용.'},
+    {dir:'출력 모드에 따라'},
+    {n:'standalone/', d:'opt', what:'output: \'standalone\'일 때 생기는 "실행에 필요한 최소 파일 + server.js" 묶음. node_modules 중 실제로 쓰는 것만 복사됩니다.', ops:'컨테이너 이미지 크기를 크게 줄임. static·public은 따로 복사해야 함(15편).'}
+  ];
+  var tree = document.getElementById('nxTree'), info = document.getElementById('nxInfo'), cur = 0;
+  NX.forEach(function(f, i){
+    if (f.dir){ var d = document.createElement('div'); d.className='dir'; d.textContent = f.dir; tree.appendChild(d); return; }
+    if (!cur) cur = i;
+    var b = document.createElement('button'); b.type='button'; b.className='dx-file'; b.dataset.i = i;
+    b.innerHTML = '<span class="nm">'+f.n+'</span><span class="sz">'+DEPL[f.d][1]+(f.sec ? ' 🔒' : '')+'</span>';
+    b.addEventListener('click', function(){ cur = i; showNX(); });
+    tree.appendChild(b);
+  });
+  function showNX(){
+    var f = NX[cur], dp = DEPL[f.d];
+    tree.querySelectorAll('.dx-file').forEach(function(b){ b.classList.toggle('on', +b.dataset.i === cur); });
+    info.innerHTML = '<h4>'+f.n+'</h4><div class="from"><span class="dep '+dp[0]+'">'+dp[1]+'</span>'+(f.sec ? '<span class="dep no">공개 금지</span>' : '')+'</div><div class="what">'+f.what+'</div><div class="dx-kv"><div style="grid-column:1/-1"><b>운영 메모</b>'+f.ops+'</div></div>';
+  }
+  showNX();
+
+  /* ---------- errors ---------- */
+  var errs = [
+    ['next build (Cache Components)','Error: Route "/orders": Next.js encountered uncached or runtime data during prerendering.','<b>원인</b> <code class="i">fetch</code>·<code class="i">cookies()</code>·<code class="i">headers()</code>·<code class="i">params</code>·<code class="i">searchParams</code>·<code class="i">connection()</code>를 Suspense 밖에서 썼습니다. 오류 위치가 <code class="i">body</code>·<code class="i">html</code>로만 나오는 경우가 많습니다.<br><b>처방</b> 오류가 제시한 [stream]·[cache]·[block] 중 선택(7절). 정확한 줄은 <code class="i">--debug-prerender --debug-build-paths</code>로.'],
+    ['next build (Cache Components)','new Date()·Math.random()·crypto.randomUUID() 관련 사전 렌더링 오류','<b>원인</b> 빌드 때 값이 굳는 동기 값을 사전 렌더링 중에 썼습니다. 9편·11편의 "시각 표시" 실습 페이지가 여기에 해당합니다.<br><b>처방</b> 요청 시점 값이면 Suspense 안에서 <code class="i">await connection()</code> 이후에, 빌드 시점 값을 의도했다면 캐시된 함수 안에서 계산.'],
+    ['next build (Cache Components)','generateStaticParams가 빈 배열을 돌려줘 빌드 오류','<b>원인</b> Cache Components에서는 generateStaticParams가 최소 하나의 값을 돌려줘야 합니다. 빌드 환경에서 데이터 소스가 비어 있거나 접근 실패로 빈 목록이 온 경우가 흔합니다.<br><b>처방</b> 빌드 환경의 데이터 접근 확인, 최소 하나의 대표 경로 반환.'],
+    ['next build','Type error: … / Failed to compile','<b>원인</b> next build는 타입 검사를 합니다(2절 3단계). 개발 서버에서는 지나간 타입 오류가 빌드에서 걸립니다(4편).<br><b>처방</b> 고치는 것이 원칙. <code class="i">typescript.ignoreBuildErrors</code>로 끄면 CI의 별도 typecheck가 반드시 있어야 합니다.'],
+    ['next build','prerender 중 fetch failed / ECONNREFUSED','<b>원인</b> 사전 렌더링하는 부분이 빌드 환경에서 데이터 소스에 닿지 못했습니다(13편).<br><b>처방</b> 빌드 환경 네트워크 정책 결정, 또는 그 부분을 요청 때 렌더링으로.'],
+    ['next start','Could not find a production build in the \'.next\' directory. Try building your app with \'next build\' before starting the production server with \'next start\'.','<b>원인</b> 빌드하지 않았거나, 이미지·배포본에 .next가 빠졌거나(.dockerignore), 다른 distDir을 씁니다.<br><b>처방</b> 배포 아티팩트에 .next(필요한 부분)가 들어 있는지 확인. 이미지 안에서 빌드하는 멀티 스테이지 구성 권장(15·16편).'],
+    ['브라우저·서버 로그','Failed to find Server Action "…". This request might be from an older or newer deployment.','<b>원인</b> 브라우저가 들고 있는 페이지와 요청을 받은 서버의 빌드가 다릅니다. 배포 직후, 또는 인스턴스마다 따로 빌드한 경우.<br><b>처방</b> 같은 빌드 결과물을 모든 인스턴스에 배포, 필요 시 <code class="i">NEXT_SERVER_ACTIONS_ENCRYPTION_KEY</code> 고정, 배포 중 버전 섞임 최소화(8절).'],
+    ['브라우저 (배포 직후)','ChunkLoadError: Loading chunk … failed. / /_next/static/… 404','<b>원인</b> 옛 HTML이 새 배포로 지워진 청크를 요청했습니다(12편 8절의 Next.js판).<br><b>처방</b> 옛 /_next/static 파일을 일정 기간 유지(공유 저장소·CDN), 빌드 ID 고정.'],
+    ['next build (메모리)','FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory','<b>원인</b> 큰 앱의 빌드가 Node.js 기본 힙 한도를 넘었습니다. CI 러너·컨테이너 메모리가 작을 때 흔합니다.<br><b>처방</b> 러너 메모리 확대, <code class="i">NODE_OPTIONS=--max-old-space-size</code>, 번들 분석으로 불필요한 의존성 정리.'],
+    ['CI','디스크 공간 부족 / 캐시 복원 실패 (.next/cache 비대)','<b>원인</b> .next/cache가 계속 커졌거나 캐시 키가 너무 넓습니다.<br><b>처방</b> 캐시 키에 lockfile 해시, 오래된 캐시 정리, 16.4의 실험적 캐시 정리(turbopackGc)는 개발용이니 CI 정책은 별도로.'],
+    ['보안 점검','.next 디렉터리 또는 manifest 파일이 웹으로 노출됨','<b>원인</b> 정적 서버에 .next 전체를 올렸습니다.<br><b>처방</b> /_next/static에는 .next/static만 매핑. 노출됐다면 draft 모드 키 등이 바뀌도록 재빌드·재배포하고 설정 점검(4절).']
+  ];
+  var ew = document.getElementById('errs');
+  errs.forEach(function(e){
+    var d = document.createElement('details'); d.className='err'; d.dataset.s = (e[0]+' '+e[1]+' '+e[2]).toLowerCase();
+    d.innerHTML = '<summary><span class="where"></span><span class="em"></span></summary><div class="eb">'+e[2]+'</div>';
+    d.querySelector('.where').textContent = e[0]; d.querySelector('.em').textContent = e[1]; ew.appendChild(d);
+  });
+  document.getElementById('esearch').addEventListener('input', function(){ var q = this.value.trim().toLowerCase(); ew.querySelectorAll('.err').forEach(function(d){ var hit = !q || d.dataset.s.indexOf(q) > -1; d.classList.toggle('hide', !hit); if (q && hit) d.open = true; }); });
+
+  /* ---------- myths ---------- */
+  var myths = [
+    ['ƒ 경로는 "느린 페이지"다.', 'ƒ는 요청 때 렌더링한다는 뜻이지 느리다는 뜻이 아닙니다. 다만 매 요청 서버 계산이 들어가므로 트래픽에 비례해 비용이 늘고, 데이터 소스가 느리면 그대로 느려집니다.'],
+    ['◐ 페이지는 정적 페이지보다 항상 느리다.', '정적 틀은 ○처럼 즉시 나가고, 동적 부분만 이어서 스트리밍됩니다. 사용자는 틀을 바로 봅니다. 앞단 프록시가 버퍼링하지 않는다는 전제에서입니다.'],
+    ['.next 폴더를 통째로 웹 서버에 올리면 된다.', '공개해야 하는 것은 .next/static뿐입니다. 나머지에는 서버 코드, 설정, draft 모드 키가 있습니다.'],
+    ['빌드 캐시(.next/cache)도 이미지에 넣어야 빠르다.', '빌드 캐시는 CI에서 다음 빌드용으로 보관하는 것입니다. 이미지에 넣으면 크기만 커집니다.'],
+    ['--debug-prerender로 만든 빌드는 오류 위치를 잘 보여 주니 그대로 배포해도 된다.', '서버 압축을 끄고 소스맵을 켠 디버깅용 빌드입니다. 공식 문서도 배포하지 말라고 경고합니다.'],
+    ['서버마다 git pull 후 next build 하면 같은 앱이 뜬다.', '빌드 ID, Server Action 식별자·키, draft 모드 키가 빌드마다 다를 수 있어 서버끼리 어긋납니다. 한 번 빌드한 결과물을 배포하세요.'],
+    ['next build는 Vite처럼 코드를 묶기만 한다.', 'Next.js 빌드는 사전 렌더링 단계에서 컴포넌트를 실제로 실행합니다. 그래서 데이터 소스 접근, 환경 변수, 런타임 오류가 빌드에서 드러납니다.']
+  ];
+  var mwrap = document.getElementById('myths');
+  myths.forEach(function(m){
+    var b = document.createElement('button'); b.type='button'; b.className='myth'; b.setAttribute('aria-pressed','false');
+    b.innerHTML = '<span class="tag">오해</span><span class="say"></span><span class="truth">'+m[1]+'</span><span class="tap">눌러서 사실 확인</span>';
+    b.querySelector('.say').textContent = '"'+m[0]+'"';
+    b.addEventListener('click', function(){ var f = b.classList.toggle('flipped'); b.setAttribute('aria-pressed', f); b.querySelector('.tag').textContent = f ? '사실' : '오해'; });
+    mwrap.appendChild(b);
+  });
+
+  /* ---------- cases ---------- */
+  var cases = [
+    {t:'배포 후 서버 비용이 갑자기 늘어남', need:'기능 몇 개를 추가한 배포 후 Next.js 서버 CPU 사용량이 크게 늘었습니다.',
+     g:[['확인','배포 전후 라우트 표 diff'],['흔한 원인','○였던 경로가 ƒ로 (쿠키·헤더 사용 추가)'],['처방','동적 부분을 Suspense로 분리해 ◐로'],['재발 방지','ensureStatic으로 빌드에서 차단']],
+     msp:'라우트 표를 배포 기록으로 남기는 것만으로 이런 회귀를 배포 전에 잡을 수 있습니다. CI에서 표 변화를 PR 코멘트로 남기는 자동화도 좋습니다.'},
+    {t:'"Failed to find Server Action" 간헐 오류', need:'서버 3대로 운영 중인 Next.js 앱에서 폼 제출이 가끔 실패합니다.',
+     g:[['확인','서버별 BUILD_ID 비교'],['원인','서버마다 따로 빌드 (배포 스크립트가 각 서버에서 next build)'],['처방','CI에서 한 번 빌드한 이미지를 배포'],['임시','NEXT_SERVER_ACTIONS_ENCRYPTION_KEY·generateBuildId 고정']],
+     msp:'"서버에서 빌드"하는 레거시 배포 스크립트를 이미지 기반 배포로 바꾸는 것이 근본 해결입니다. 23편에서 컨테이너 배포로 완성합니다.'},
+    {t:'컨테이너 이미지가 2GB', need:'Next.js 앱 이미지가 너무 커서 배포·스케일 아웃이 느립니다.',
+     g:[['확인','du -sh .next/* (cache·dev가 들어갔는지)'],['처방 1','.dockerignore에 .next, 이미지 안에서 빌드'],['처방 2','output: standalone (15편)'],['처방 3','devDependencies 제외, 멀티 스테이지']],
+     msp:'이미지 크기는 노드 스케일 아웃 시간과 레지스트리 비용에 직결됩니다. 이미지 크기 상한을 CI 검사로 두는 것도 방법입니다.'},
+    {t:'CI 빌드가 매번 10분', need:'작은 수정에도 next build가 매번 처음부터 오래 걸립니다.',
+     g:[['확인','CI에서 .next/cache를 보관·복원하는지'],['처방','캐시 키: OS + lockfile 해시 (+ 소스 해시)'],['추가','16.3 build 영구 캐시(실험적) 검토'],['측정','캐시 유무 빌드 시간 비교 (실습 5)']],
+     msp:'CI 시간은 개발 생산성과 러너 비용에 모두 영향을 줍니다. 공식 CI 빌드 캐시 가이드를 그대로 적용하는 것만으로 큰 효과를 보는 경우가 많습니다.'},
+    {t:'보안 점검에서 manifest 파일 노출 지적', need:'외부 점검 결과 https://사이트/.next/prerender-manifest.json 이 열린다는 지적을 받았습니다.',
+     g:[['원인','정적 서버·CDN에 .next 전체 업로드'],['즉시','해당 경로 차단'],['조치','재빌드로 키 교체, 정적 배포 경로를 .next/static만으로'],['점검','12편 스모크 테스트에 차단 확인 항목 추가']],
+     msp:'Next.js의 정적 파일을 CDN으로 분리하는 구성에서 경로 매핑 실수가 이런 노출로 이어집니다. 업로드 대상 디렉터리를 스크립트에서 명시적으로 지정하세요.'}
+  ];
+  var cp = document.getElementById('casePick'), cc = document.getElementById('caseCard');
+  function showCase(i){
+    var c = cases[i];
+    cc.innerHTML = '<h4></h4><div class="need"></div><div class="case-grid">'+c.g.map(function(x){ return '<div><b>'+x[0]+'</b>'+esc(x[1])+'</div>'; }).join('')+'</div><div class="msp"><strong>운영 관점: </strong>'+c.msp+'</div>';
+    cc.querySelector('h4').textContent = c.t; cc.querySelector('.need').textContent = c.need;
+    cp.querySelectorAll('button').forEach(function(b, j){ b.classList.toggle('on', i===j); b.setAttribute('aria-pressed', i===j); });
+  }
+  cases.forEach(function(c, i){ var b=document.createElement('button'); b.type='button'; b.className='btn'; b.textContent=c.t; b.addEventListener('click', function(){ showCase(i); }); cp.appendChild(b); });
+  showCase(0);
+
+  /* ---------- glossary ---------- */
+  var terms = [
+    ['라우트 표','Route table','next build 마지막에 출력되는 경로별 렌더링 분류 표.'],
+    ['○ Static','Static','경로 전체를 빌드 때 HTML로 사전 렌더링.'],
+    ['● SSG','SSG','generateStaticParams로 정한 경로들을 사전 렌더링 (Cache Components 없이).'],
+    ['◐ Partial Prerender','Partial Prerender','정적 HTML 틀은 빌드 때, 나머지는 요청 때 스트리밍 (Cache Components).'],
+    ['ƒ Dynamic','Dynamic','요청 때 서버에서 렌더링.'],
+    ['Revalidate·Expire','Revalidate / Expire','경로 안 캐시의 가장 짧은 재검증·만료 시간.'],
+    ['cacheLife 프로필','cacheLife profile','캐시 수명 묶음. default는 재검증 15분, minutes·hours 등 프리셋.'],
+    ['generateStaticParams','generateStaticParams','동적 경로에서 빌드 때 만들 값 목록을 돌려주는 함수.'],
+    ['fallback (동적 경로)','Fallback shell','목록에 없는 값의 첫 방문 때 보여 줄 틀. 이후 ISR 캐시에 저장.'],
+    ['instant = false','instant','사전 렌더링 검증을 끄고 요청 때까지 기다리는 것을 허용하는 경로 설정.'],
+    ['--debug-prerender','--debug-prerender','서버 압축 끄고 소스맵 켜서 사전 렌더링 오류 위치를 찾는 빌드 옵션. 배포 금지.'],
+    ['--debug-build-paths','--debug-build-paths','일부 경로만 빌드하는 디버깅 옵션.'],
+    ['.next','distDir','Next.js 빌드 결과물 폴더.'],
+    ['BUILD_ID','Build ID','빌드 식별자. generateBuildId로 고정 가능.'],
+    ['manifest','Manifest','경로·청크·사전 렌더링 정보를 적은 JSON. 서버가 읽음.'],
+    ['prerender-manifest.json','prerender-manifest','사전 렌더링 경로·재검증 정보와 draft 모드 키. 공개 금지.'],
+    ['required-server-files.json','required-server-files','서버 실행에 필요한 파일 목록과 해석된 next.config.'],
+    ['server-reference-manifest','Server reference manifest','Server Functions 식별자 목록.'],
+    ['RSC payload','RSC payload','서버 컴포넌트 렌더링 결과. 링크 이동·prefetch에 사용.'],
+    ['.next/static','Static assets','/_next/static으로 공개되는 브라우저용 파일. CDN 장기 캐시.'],
+    ['.next/cache','Build cache','다음 빌드를 빠르게 하는 캐시. CI에서 보관, 이미지에 넣지 않음.'],
+    ['.next/dev','Dev state','Next.js 16부터 next dev 상태를 따로 두는 폴더.'],
+    ['번들 분석기','Bundle Analyzer','Turbopack 모듈 그래프 기반 분석 도구. 16.1 실험적, 16.4 확장.'],
+    ['버전 섞임','Version skew','브라우저와 서버의 빌드가 달라 생기는 오류(청크 404, Server Action 불일치).']
+  ];
+  var gw = document.getElementById('gloss');
+  terms.forEach(function(t){
+    var d = document.createElement('div'); d.className='term'; d.dataset.s = (t[0]+' '+t[1]+' '+t[2]).toLowerCase();
+    d.innerHTML = '<div class="tn">'+esc(t[0])+'<span class="te">'+esc(t[1])+'</span></div><div class="td"></div>';
+    d.querySelector('.td').textContent = t[2]; gw.appendChild(d);
+  });
+  document.getElementById('gsearch').addEventListener('input', function(){ var q = this.value.trim().toLowerCase(); gw.querySelectorAll('.term').forEach(function(d){ d.classList.toggle('hide', q && d.dataset.s.indexOf(q) < 0); }); });
+
+  /* ---------- quiz ---------- */
+  var qs = [
+    ['next build에서 내 컴포넌트 코드가 실제로 실행되는 단계는?', ['준비','라우트 찾기','사전 렌더링','출력'], 2, '사전 렌더링 단계에서 정적 페이지와 PPR 틀을 만들기 위해 컴포넌트를 실행합니다.'],
+    ['Cache Components를 켠 앱에서 ◐의 뜻은?', ['빌드 실패','정적 HTML 틀 + 나머지는 요청 때 스트리밍','완전 정적','클라이언트 전용'], 1, 'Partial Prerender입니다. 틀은 즉시, 동적 부분은 이어서 보냅니다.'],
+    ['Cache Components 없이 generateStaticParams로 만든 경로들의 기호는?', ['○','●','◐','ƒ'], 1, '● SSG입니다. Cache Components에서는 그룹 표시 아래 ○·◐로 나옵니다.'],
+    ['라우트 표의 Revalidate 열 값은?', ['가장 긴 캐시 값','경로 안 캐시들 중 가장 짧은 값','항상 1년','빌드 시간'], 1, '경로가 포함한 캐시들 중 가장 짧은 revalidate·expire가 표시됩니다.'],
+    ['웹으로 공개해야 하는 .next의 부분은?', ['.next 전체','.next/server','.next/static','.next/cache'], 2, '/_next/static으로 공개되는 .next/static뿐입니다.'],
+    ['next.config에 비밀값을 직접 쓰면 안 되는 이유 중 하나는?', ['빌드가 느려져서','해석된 설정이 required-server-files.json 등에 평문으로 남아서','TypeScript 오류','CDN이 캐시해서'], 1, '설정 전체가 결과물 파일에 기록됩니다. 비밀값은 런타임 환경 변수로.'],
+    ['사전 렌더링 오류의 정확한 줄을 찾을 때 쓰는 옵션은?', ['--turbopack','--debug-prerender','--webpack','--profile'], 1, '서버 압축을 끄고 소스맵을 켜서 위치를 보여 줍니다. 이 빌드는 배포하지 않습니다.'],
+    ['.next/cache를 어떻게 다루는 것이 맞나?', ['이미지에 포함','CI에서 다음 빌드용으로 보관','CDN에 업로드','매번 삭제만'], 1, '빌드 속도를 위한 캐시입니다. 배포 아티팩트에는 넣지 않습니다.'],
+    ['서버 여러 대에서 "Failed to find Server Action"이 간헐적으로 난다. 가장 그럴듯한 원인은?', ['네트워크 지연','서버마다 따로 빌드해 식별자·키가 다름','브라우저 버전','CSS 오류'], 1, '한 번 빌드한 결과물을 모든 인스턴스에 배포해야 합니다.'],
+    ['Cache Components 앱에서 페이지에 new Date()를 그대로 출력하면?', ['빌드 시각이 표시됨','사전 렌더링 오류가 난다','항상 요청 시각','무시됨'], 1, '빌드 때 값이 굳는 것을 막기 위해 오류를 냅니다. 요청 시점 값은 connection() 이후 Suspense 안에서.']
+  ];
+  var qw = document.getElementById('quiz'), right = 0, done = 0;
+  qs.forEach(function(q){
+    var c = document.createElement('div'); c.className='qcard';
+    c.innerHTML = '<div class="qt"></div><div class="qopts"></div><div class="qexp"></div>'; c.querySelector('.qt').textContent = q[0];
+    var o = c.querySelector('.qopts');
+    q[1].forEach(function(t, i){
+      var b = document.createElement('button'); b.type='button'; b.textContent = t;
+      b.addEventListener('click', function(){
+        if (c.classList.contains('answered')) return; c.classList.add('answered'); done++;
+        if (i === q[2]){ right++; b.classList.add('right'); } else { b.classList.add('wrong'); o.children[q[2]].classList.add('right'); }
+        o.querySelectorAll('button').forEach(function(x){ x.disabled = true; });
+        c.querySelector('.qexp').textContent = (i === q[2] ? '정답입니다. ' : '정답은 "' + q[1][q[2]] + '"입니다. ') + q[3];
+        document.getElementById('qScore').textContent = right + ' / ' + qs.length + ' 정답' + (done === qs.length ? (right >= 8 ? ' · 14편 완료!' : ' · 틀린 문제의 절을 다시 보세요') : '');
+      });
+      o.appendChild(b);
+    });
+    qw.appendChild(c);
+  });
+
+  document.querySelectorAll('.check input[data-k]').forEach(function(cb){
+    var key = 'fe-build-14-' + cb.dataset.k;
+    try{ cb.checked = localStorage.getItem(key) === '1'; }catch(e){}
+    cb.addEventListener('change', function(){ try{ localStorage.setItem(key, cb.checked ? '1' : '0'); }catch(e){} });
+  });
+})();
+</script>
+</body>
+</html>
