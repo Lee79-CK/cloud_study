@@ -1,0 +1,94 @@
+# 산출물 A13 · CI 관문 — 사람과 AI가 만든 변경에 동일하게 적용되는 기계적 관문
+# 이 파일은 Hook과 permissions로 에이전트 수정이 차단되어 있다.
+name: ci
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ci-${{ github.head_ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate-0-forbidden:
+    name: "G0 금지 패턴"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 추가된 줄에서 금지 패턴 검사
+        env:
+          BASE_REF: origin/${{ github.base_ref }}
+        run: scripts/ci/forbidden-patterns.sh
+
+  gate-1-test-protection:
+    name: "G1 테스트 보호"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 기존 테스트 파일의 삭제·단언 감소 탐지
+        run: |
+          base="origin/${{ github.base_ref }}"
+          deleted=$(git diff --name-only --diff-filter=D "$base"...HEAD -- '**/*Test*.java' '**/test_*.py' || true)
+          if [ -n "$deleted" ]; then
+            echo "::error::기존 테스트 파일 삭제: $deleted"; exit 1
+          fi
+          removed=$(git diff -U0 "$base"...HEAD -- '**/*Test*.java' '**/test_*.py' | grep -cE '^-\s*(assert|assertThat|expect)' || true)
+          if [ "$removed" -gt 0 ] && ! echo '${{ toJson(github.event.pull_request.labels.*.name) }}' | grep -q 'test-change-approved'; then
+            echo "::error::단언 $removed 줄 삭제됨. 리드 승인 라벨(test-change-approved) 필요"; exit 1
+          fi
+
+  gate-2-contract:
+    name: "G2 계약 호환성"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: 기준 브랜치 계약 추출
+        run: git show origin/${{ github.base_ref }}:contracts/cloud-adapter.openapi.yaml > /tmp/base.yaml
+      - name: oasdiff breaking
+        uses: oasdiff/oasdiff-action/breaking@main
+        with:
+          base: /tmp/base.yaml
+          revision: contracts/cloud-adapter.openapi.yaml
+          fail-on: ERR
+
+  gate-3-test:
+    name: "G3 테스트"
+    runs-on: ubuntu-latest
+    needs: [gate-0-forbidden, gate-1-test-protection]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: portal-api (Testcontainers)
+        run: ./gradlew :apps:portal-api:test
+      - uses: astral-sh/setup-uv@v6
+      - name: adapter
+        working-directory: apps/adapter
+        run: uv run pytest -q
+
+  gate-4-ai-review:
+    name: "G4 AI 1차 리뷰(참고용, 승인 권한 없음)"
+    runs-on: ubuntu-latest
+    needs: [gate-3-test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            기본 브랜치의 REVIEW.md 기준으로 이 PR을 리뷰하라.
+            증거 묶음이 없으면 "증거 요청" 코멘트만 남기고 종료하라.
+          claude_args: "--max-turns 8"

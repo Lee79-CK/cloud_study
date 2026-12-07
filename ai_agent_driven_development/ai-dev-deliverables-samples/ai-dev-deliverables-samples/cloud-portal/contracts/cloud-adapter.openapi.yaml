@@ -1,0 +1,114 @@
+# 산출물 D09(인터페이스 정의서) — 정본이 문서(엑셀/워드)에서 이 OpenAPI 파일로 이동.
+# 사람만 수정(Hook 차단). 하위 호환성은 CI G2(oasdiff)가 검사.
+# 이 파일로부터 서버 스텁·클라이언트·Schemathesis 속성 기반 테스트가 생성된다.
+openapi: 3.1.0
+info:
+  title: Cloud Adapter API
+  version: 1.4.0
+  description: |
+    portal-api → adapter 내부 API. 클라우드 공급자 호출을 캡슐화한다.
+    변경 이력은 git log, 설계 판단은 docs/adr/ 참고.
+servers:
+  - url: http://adapter.internal:8080
+tags:
+  - name: provisioning
+paths:
+  /v1/tenants/{tenantId}/provision-jobs:
+    post:
+      tags: [provisioning]
+      operationId: createProvisionJob
+      summary: 승인된 요청에 대한 프로비저닝 작업 생성
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: 동일 키 재요청 시 기존 작업을 반환(중복 생성 방지)
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProvisionJobRequest' }
+      responses:
+        '202':
+          description: 접수됨
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProvisionJob' }
+        '409':
+          description: 승인되지 않은 요청
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+        '422':
+          description: 검증 실패
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+  /v1/tenants/{tenantId}/provision-jobs/{jobId}:
+    get:
+      tags: [provisioning]
+      operationId: getProvisionJob
+      summary: 작업 상태 조회
+      parameters:
+        - $ref: '#/components/parameters/TenantId'
+        - name: jobId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProvisionJob' }
+        '404':
+          description: 없음(다른 테넌트의 작업도 404로 응답 — 존재 여부 노출 금지)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/Problem' }
+components:
+  parameters:
+    TenantId:
+      name: tenantId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    ProvisionJobRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, approvalId, provider, resourceType, spec]
+      properties:
+        requestId: { type: string, format: uuid }
+        approvalId:
+          type: string
+          format: uuid
+          description: APPROVED 상태의 승인 ID. 다른 상태면 409.
+        provider: { type: string, enum: [aws, azure, ncp] }
+        resourceType: { type: string, enum: [vm, bucket, database] }
+        spec:
+          type: object
+          description: resourceType별 사양(예 vm → cpu, memoryGiB, diskGiB)
+          additionalProperties: true
+    ProvisionJob:
+      type: object
+      required: [jobId, status, createdAt]
+      properties:
+        jobId: { type: string, format: uuid }
+        status: { type: string, enum: [QUEUED, RUNNING, SUCCEEDED, FAILED] }
+        resourceRef:
+          type: string
+          description: 공급자 자원 식별자(성공 시)
+        failureReason: { type: string }
+        createdAt: { type: string, format: date-time }
+    Problem:
+      type: object
+      description: RFC 9457 Problem Details
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
